@@ -46,3 +46,14 @@ npm.cmd run bridge -- task approve-plan TASK_ID SHA256_DIGEST
 ```
 
 Review the full task status before approving. `PLAN_APPROVED` is approval of the specification only; all execution remains disabled. The current project HEAD must still match the recorded base at approval. The digest catches accidental edits and mismatches, not a malicious local actor who can rewrite the record and digest. Exact path validation is not an OS security boundary, and no worktree, general agent runner, cancellation or remote approval is available yet. Existing dummy jobs remain unchanged. Do not put credentials or private customer data in task specifications.
+
+## Phase 3B — Disposable lab worktree (0.3.1)
+
+Only the existing `lab` project at `~/IntegraSecurityLab/registry-test-project` with a clean, empty committed baseline is eligible. Review and approve the task plan first. Worktree preparation is separately approved using the exact digest and flag. The command creates a detached worktree under `~/IntegraSecurityLab/task-worktrees/TASK_ID`; it does not run Antigravity, change the main working tree or authorize execution.
+
+```powershell
+npm.cmd run bridge -- task prepare TASK_ID SHA256_DIGEST --approve-lab-worktree
+npm.cmd run bridge -- task workspace TASK_ID
+```
+
+The workspace command verifies the task, base commit, worktree identity, actual file paths (including ignored files), symlinks and staged paths. It fails for unexpected files, directories, unsafe entries or staged changes. An empty workspace is valid preparation, not a completed task. A failed preparation retains a lock and any partial files for manual inspection; no automatic recovery or deletion. The worktree record is local and ignored by Git. These checks are for a trusted disposable lab only, not an OS sandbox or proof of comprehensive isolation. No production checkout, AI execution, remote operation or deployment is enabled. Do not place secrets in the lab.
