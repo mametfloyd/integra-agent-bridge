@@ -77,3 +77,13 @@ The stream monitor recognizes `edit_file` as a file mutation in addition to the 
 ### Phase 3C staging initialization (0.3.4)
 
 The two approved static files are initialized with non-acceptable placeholder markers before the headless process starts. Session-only allow rules name the exact two absolute paths for reads as well as writes. The agent must replace both placeholders; unchanged markers fail validation. All tool errors still fail closed, and the existing global policy and terminal/network/MCP tool denials are unchanged. This addresses two possible causes of a read-before-write failure; the actual historical error and Windows permission behavior require local verification. Prior failed attempts remain immutable.
+
+## Phase 4A — Artifact review gate (0.4.0)
+
+```powershell
+npm.cmd run bridge -- task review TASK_ID
+npm.cmd run bridge -- task review-decide TASK_ID REVIEW_SHA256 REVIEW_JSON --approve-review-decision
+npm.cmd run bridge -- task review TASK_ID
+```
+
+Review is read-only until the explicit decision command. It verifies the successful implementation report, current lab scope and actual artifact hashes and sizes. The returned `reviewDigest` binds the task, implementation report and artifact snapshot. The decision JSON has exactly `decision`, `summary` and `criteria`; each criterion must match the original acceptance criterion in order and contain `criterion`, `status` and `note`. Statuses: `PASS`, `PARTIAL`, `FAIL`, `NOT_TESTED`. Decisions: `CHANGES_REQUESTED` or `LAB_ACCEPTED` (all criteria must pass). Review the decision JSON before invoking the flag. A local exclusive record under `.local/tasks/TASK_ID/review.json` retains the decision; subsequent review revalidates the snapshot. The implementation report remains unchanged. No AI call, file modification in the worktree, commit, merge or deployment is performed. `LAB_ACCEPTED` is not release approval. A local record hash is not a signature or tamper-proof audit trail. Review requires a quiescent trusted lab workspace; it does not stop unrelated processes or prove isolation. See the five policy documents under `docs/`.

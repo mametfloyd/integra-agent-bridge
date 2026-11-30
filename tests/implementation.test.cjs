@@ -14,3 +14,34 @@ test('static smoke rejects active markup and hard-linked output',t=>{const dir=f
 test('stage seeds exist before runner and permissions allow only two exact file reads and writes',async t=>{const f=fixture(t);const r=await f.run(async ({stage,settings,prompt})=>{assert.deepEqual(fs.readdirSync(stage).sort(),['index.html','styles.css']);for(const name of ['index.html','styles.css'])assert.match(fs.readFileSync(path.join(stage,name),'utf8'),/INTEGRA_STAGE_PLACEHOLDER/);const p=JSON.parse(fs.readFileSync(settings));const expected=['index.html','styles.css'].flatMap(name=>['read_file','write_file'].map(tool=>tool+'('+path.join(stage,name).replace(/\\/g,'/')+')'));assert.deepEqual(p.permissions.allow,expected);assert.equal(p.allowNonWorkspaceAccess,false);assert.equal(p.enableTerminalSandbox,true);assert.deepEqual(p.permissions.deny,['command(*)','unsandboxed(*)','read_url(*)','execute_url(*)','mcp(*)','download_url(*)']);assert.match(prompt,/Two placeholder files already exist/);output(stage);return true;});assert.equal(r.status,'REVIEW_REQUIRED');});
 test('untouched or partially replaced placeholders cannot be transferred',async t=>{const f=fixture(t);const r=await f.run(async ({stage})=>{fs.writeFileSync(path.join(stage,'index.html'),html);return true;});assert.equal(r.status,'FAILED');assert.equal(r.reason,'STAGE_PLACEHOLDER_REMAINS');assert.deepEqual(workspaces.inspect(f.root,f.task.id,f.repo).changedFiles,[]);});
 test('tool error still prevents transfer even if both artifacts exist',async t=>{const f=fixture(t);const r=await f.run(async ({stage})=>{output(stage);throw Error('TOOL_REPORTED_ERROR');});assert.equal(r.status,'FAILED');assert.equal(r.reason,'TOOL_REPORTED_ERROR');assert.deepEqual(workspaces.inspect(f.root,f.task.id,f.repo).changedFiles,[]);});
+const reviews=require('../src/reviews.cjs');
+function reviewSpec(f,decision='CHANGES_REQUESTED',status='PARTIAL'){
+    const p=path.join(path.dirname(f.root),'review-spec.json');
+    fs.writeFileSync(p,JSON.stringify({decision,summary:'Independent lab review',criteria:f.task.acceptanceCriteria.map(criterion=>({criterion,status,note:'Reviewer evidence'}))}));return p;
+}
+async function reviewedFixture(t){const f=fixture(t);await f.run(async({stage})=>{output(stage);return true;});return f;}
+test('review snapshot binds task, implementation and actual artifact hashes; records changes requested',async t=>{
+    const f=await reviewedFixture(t),s=reviews.inspect(f.root,f.task.id,f.repo);assert.equal(s.status,'REVIEW_REQUIRED');assert.equal(s.artifacts.length,2);
+    const r=reviews.decide(f.root,f.task.id,s.reviewDigest,reviewSpec(f),true,f.repo);assert.equal(r.status,'CHANGES_REQUESTED');assert.equal(r.executionPolicy,'disabled');assert.equal(reviews.inspect(f.root,f.task.id,f.repo).review.result.criteria[0].status,'PARTIAL');
+    assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,reviewSpec(f),true,f.repo),/REVIEW_ALREADY_RECORDED/);
+});
+test('review requires explicit approval, exact digest and all criteria pass for acceptance',async t=>{
+    const f=await reviewedFixture(t),s=reviews.inspect(f.root,f.task.id,f.repo),p=reviewSpec(f,'LAB_ACCEPTED','PARTIAL');
+    assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,p,false,f.repo),/EXPLICIT_REVIEW/);
+    assert.throws(()=>reviews.decide(f.root,f.task.id,'0'.repeat(64),p,true,f.repo),/REVIEW_DIGEST_MISMATCH/);
+    assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,p,true,f.repo),/ALL_CRITERIA_MUST_PASS/);
+    assert.equal(reviews.decide(f.root,f.task.id,s.reviewDigest,reviewSpec(f,'LAB_ACCEPTED','PASS'),true,f.repo).status,'LAB_ACCEPTED');
+});
+test('review rejects modified artifact and extra file',async t=>{
+    const f=await reviewedFixture(t);fs.writeFileSync(path.join(f.w.worktree,'extra.txt'),'extra');assert.throws(()=>reviews.inspect(f.root,f.task.id,f.repo),/REVIEW_SCOPE_MISMATCH/);fs.unlinkSync(path.join(f.w.worktree,'extra.txt'));
+    fs.appendFileSync(path.join(f.w.worktree,'styles.css'),'\n/* modified */');assert.throws(()=>reviews.inspect(f.root,f.task.id,f.repo),/REVIEW_ARTIFACT_HASH_MISMATCH/);
+});
+test('review refuses failed implementation',async t=>{const f=fixture(t);await f.run(async()=>{throw Error('TEST_FAILURE');});assert.throws(()=>reviews.inspect(f.root,f.task.id,f.repo),/IMPLEMENTATION_NOT_REVIEWABLE/);});
+test('review record tampering and artifact drift invalidate recorded decision',async t=>{
+    const f=await reviewedFixture(t),s=reviews.inspect(f.root,f.task.id,f.repo);reviews.decide(f.root,f.task.id,s.reviewDigest,reviewSpec(f),true,f.repo);
+    const p=path.join(f.root,'tasks',f.task.id,'review.json'),original=fs.readFileSync(p);const r=JSON.parse(original);r.record.result.decision='LAB_ACCEPTED';fs.writeFileSync(p,JSON.stringify(r));assert.throws(()=>reviews.inspect(f.root,f.task.id,f.repo),/REVIEW_RECORD_INTEGRITY_FAILURE/);fs.writeFileSync(p,original);
+    fs.appendFileSync(path.join(f.w.worktree,'index.html'),'\n');assert.throws(()=>reviews.inspect(f.root,f.task.id,f.repo),/REVIEW_ARTIFACT_HASH_MISMATCH/);
+});
+test('review refuses concurrent worker and altered criterion text',async t=>{
+    const f=await reviewedFixture(t),s=reviews.inspect(f.root,f.task.id,f.repo),p=reviewSpec(f);const lock=path.join(f.root,'worker.lock');fs.writeFileSync(lock,'busy');assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,p,true,f.repo),/EEXIST/);fs.unlinkSync(lock);const r=JSON.parse(fs.readFileSync(p));r.criteria[0].criterion='Different criterion';fs.writeFileSync(p,JSON.stringify(r));assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,p,true,f.repo),/INVALID_REVIEW_CRITERION/);
+});

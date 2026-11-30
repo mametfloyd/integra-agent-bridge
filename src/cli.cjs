@@ -5,6 +5,7 @@ const projects = require('./projects.cjs');
 const tasks = require('./tasks.cjs');
 const workspaces = require('./workspaces.cjs');
 const implementation = require('./implementation.cjs');
+const reviews = require('./reviews.cjs');
 const root = path.join(__dirname,'..','.local');
 async function main() {
     const args = process.argv.slice(2);
@@ -19,8 +20,10 @@ async function main() {
         else if (action === 'prepare' && args.length === 5 && args[4] === '--approve-lab-worktree') result = workspaces.prepare(root,target,value);
         else if (action === 'implement' && args.length === 5 && args[4] === '--approve-lab-implementation') { result = await implementation.run(root,target,value,true); if (result.status !== 'REVIEW_REQUIRED') process.exitCode=1; }
         else if (action === 'implementation' && args.length === 3) result = implementation.report(root,target);
+        else if (action === 'review' && args.length === 3) result = reviews.inspect(root,target);
+        else if (action === 'review-decide' && args.length === 6 && args[5] === '--approve-review-decision') result = reviews.decide(root,target,value,args[4],true);
         else if (action === 'workspace' && args.length === 3) { result = workspaces.inspect(root,target); if (!result.scopeCheckPassed) process.exitCode=1; }
-        else throw Error('Usage: bridge task list | task create PROJECT_ID SPEC_JSON | task status TASK_ID | task approve-plan TASK_ID SHA256 | task prepare TASK_ID SHA256 --approve-lab-worktree | task workspace TASK_ID | task implement TASK_ID SHA256 --approve-lab-implementation | task implementation TASK_ID');
+        else throw Error('Usage: bridge task list | task create PROJECT_ID SPEC_JSON | task status TASK_ID | task approve-plan TASK_ID SHA256 | task prepare TASK_ID SHA256 --approve-lab-worktree | task workspace TASK_ID | task implement TASK_ID SHA256 --approve-lab-implementation | task implementation TASK_ID | task review TASK_ID | task review-decide TASK_ID REVIEW_SHA256 REVIEW_JSON --approve-review-decision');
     } else if (cmd === 'project') {
         const [, action, projectId, repository] = args;
         if (action === 'list' && args.length === 2) result = projects.list(root);
