@@ -57,3 +57,23 @@ npm.cmd run bridge -- task workspace TASK_ID
 ```
 
 The workspace command verifies the task, base commit, worktree identity, actual file paths (including ignored files), symlinks and staged paths. It fails for unexpected files, directories, unsafe entries or staged changes. An empty workspace is valid preparation, not a completed task. A failed preparation retains a lock and any partial files for manual inspection; no automatic recovery or deletion. The worktree record is local and ignored by Git. These checks are for a trusted disposable lab only, not an OS sandbox or proof of comprehensive isolation. No production checkout, AI execution, remote operation or deployment is enabled. Do not place secrets in the lab.
+
+## Phase 3C — Static lab implementation pilot (0.3.2)
+
+Only a plan-approved `lab` task with exactly `index.html` and `styles.css` and a prepared, empty worktree is accepted. Explicit local approval is required for one headless run. The agent receives a separate staging directory with no Git metadata. It uses the tested session-only request-review profile; terminal, URL and MCP tools remain denied. The original global strict policy must remain intact. The previous lab sentinel must exist. No arbitrary code is executed or browser opened by the bridge.
+
+```powershell
+npm.cmd run bridge -- task implement TASK_ID SHA256_DIGEST --approve-lab-implementation
+npm.cmd run bridge -- task implementation TASK_ID
+npm.cmd run bridge -- task workspace TASK_ID
+```
+
+Success is `REVIEW_REQUIRED`, not a release or final acceptance. The bridge checks expected tool completion, integrity of four sampled files, exact artifact paths, basic HTML/CSS smoke checks and SHA-256 after exclusive copy into the worktree. Static checks are not a sanitizer or a proof of accessibility, responsiveness, or isolation. Browser review is separate. Raw event logs are local and may contain sensitive data. Failure may leave partial output and requires manual investigation; no automatic retry, cleanup or deployment. A Git worktree is not a security sandbox. The agent still runs under the current OS account and vendor permissions; complete filesystem/network isolation is not established. Never run this pilot with production data or credentials. Mock tests do not prove Windows execution.
+
+### Phase 3C adapter correction (0.3.3)
+
+The stream monitor recognizes `edit_file` as a file mutation in addition to the existing write tools. It binds recognized absolute path parameters to the two approved files, checks tool step identity and completion, and rejects unknown tools, ambiguous targets, out-of-scope paths or errors. Directory listing is restricted to the staging root and reads to approved files. No permission rule is broadened. These checks observe tool events; they are not a pre-execution security boundary. The failed attempt is preserved; create and separately approve a new task for a retry. The exact edit event parameter schema on Windows still needs live verification; unknown schemas fail closed. No browser testing is implied.
+
+### Phase 3C staging initialization (0.3.4)
+
+The two approved static files are initialized with non-acceptable placeholder markers before the headless process starts. Session-only allow rules name the exact two absolute paths for reads as well as writes. The agent must replace both placeholders; unchanged markers fail validation. All tool errors still fail closed, and the existing global policy and terminal/network/MCP tool denials are unchanged. This addresses two possible causes of a read-before-write failure; the actual historical error and Windows permission behavior require local verification. Prior failed attempts remain immutable.
