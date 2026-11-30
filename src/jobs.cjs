@@ -1,0 +1,15 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const assert = require('node:assert/strict');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function jobDir(root,id){if(!UUID.test(id))throw Error('INVALID_JOB_ID');return path.join(root,'jobs',id);}
+function append(dir,type,details={}){fs.appendFileSync(path.join(dir,'audit.ndjson'),JSON.stringify({at:new Date().toISOString(),type,...details})+'\n');}
+function read(root,id){const dir=jobDir(root,id); const meta=JSON.parse(fs.readFileSync(path.join(dir,'job.json'),'utf8'));const events=fs.readFileSync(path.join(dir,'audit.ndjson'),'utf8').trim().split('\n').map(JSON.parse);return {...meta,status:events.at(-1).type,events};}
+function create(root){const id=randomUUID(), dir=jobDir(root,id);fs.mkdirSync(path.dirname(dir),{recursive:true});fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,'job.json'),JSON.stringify({id,type:'dummy-add-v3',createdAt:new Date().toISOString()},null,2),{flag:'wx'});append(dir,'QUEUED');return read(root,id);}
+function list(root){const dir=path.join(root,'jobs');if(!fs.existsSync(dir))return [];return fs.readdirSync(dir).filter(x=>UUID.test(x)).map(id=>read(root,id));}
+async function run(root,id,approved,runner){if(approved!==true)throw Error('EXPLICIT_APPROVAL_REQUIRED');fs.mkdirSync(root,{recursive:true});const lock=path.join(root,'worker.lock');let fd;try{fd=fs.openSync(lock,'wx');}catch(e){if(e.code==='EEXIST')throw Error('WORKER_LOCKED: inspect previous worker before manual recovery');throw e;}try{fs.writeFileSync(fd,JSON.stringify({pid:process.pid,at:new Date().toISOString()}));const current=read(root,id);if(current.status!=='QUEUED')throw Error('JOB_NOT_QUEUED');const dir=jobDir(root,id);append(dir,'APPROVED',{scope:'dummy-add-v3',source:'local-cli'});append(dir,'RUNNING');try{const result=await runner(dir);if(result!==true)throw Error('RUNNER_NOT_VERIFIED');append(dir,'PASSED');}catch(e){append(dir,'FAILED',{reason:String(e.message||'RUNNER_FAILED').slice(0,200)});}return read(root,id);}finally{fs.closeSync(fd);fs.unlinkSync(lock);}}
+async function liveRunner(dir){if(process.platform!=='win32')throw Error('WINDOWS_REQUIRED');const baseline=path.join(__dirname,'..','diagnostics','phase0-headless-v3.cjs');const output=fs.openSync(path.join(dir,'console.log'),'wx');let tail='';try{const code=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,[baseline,'--approve-dummy-write'],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});child.stdout.on('data',data=>{fs.writeSync(output,data);process.stdout.write(data);tail=(tail+data.toString()).slice(-65536);});child.stderr.on('data',data=>{fs.writeSync(output,data);});child.once('error',reject);child.once('close',resolve);});assert.equal(code,0,'BASELINE_EXIT_NONZERO');assert.match(tail,/\bHEADLESS_IMPLEMENTATION_TEST_V3_PASS\b/,'BASELINE_PASS_MARKER_MISSING');return true;}finally{fs.closeSync(output);}}
+module.exports={create,read,list,run,liveRunner};
