@@ -7,3 +7,5 @@ Plan approval, worktree preparation, implementation approval, and artifact revie
 Never place secrets or real customer data in lab inputs, logs, or specifications. Raw logs are sensitive. Keep `.local` outside Git. Do not share unrestricted raw logs.
 
 Tool event checking is observational, not preventive. Git worktrees and staging are not security boundaries. File hashes and exclusive local records detect inconsistencies, not a malicious administrator or an attacker with write access who can recompute hashes. File checks are subject to races with other processes; review requires a quiescent workspace and a trusted local operator. No OS-level isolation, authenticated remote approval, signed audit trail, process-tree cancellation or verified network isolation is claimed. These are future gates; no permission changes or live agent calls are added by Phase 4A.
+
+Phase 4B1 adds a read-only inventory and a proposed environment allowlist summary, not enforcement. The existing lab runner is unchanged. A production gate reported as BLOCKED is informational; no real-project execution path is added. See SECURITY_ISOLATION_PLAN.md for the future acceptance requirements.

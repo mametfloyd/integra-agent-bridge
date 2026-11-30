@@ -87,3 +87,11 @@ npm.cmd run bridge -- task review TASK_ID
 ```
 
 Review is read-only until the explicit decision command. It verifies the successful implementation report, current lab scope and actual artifact hashes and sizes. The returned `reviewDigest` binds the task, implementation report and artifact snapshot. The decision JSON has exactly `decision`, `summary` and `criteria`; each criterion must match the original acceptance criterion in order and contain `criterion`, `status` and `note`. Statuses: `PASS`, `PARTIAL`, `FAIL`, `NOT_TESTED`. Decisions: `CHANGES_REQUESTED` or `LAB_ACCEPTED` (all criteria must pass). Review the decision JSON before invoking the flag. A local exclusive record under `.local/tasks/TASK_ID/review.json` retains the decision; subsequent review revalidates the snapshot. The implementation report remains unchanged. No AI call, file modification in the worktree, commit, merge or deployment is performed. `LAB_ACCEPTED` is not release approval. A local record hash is not a signature or tamper-proof audit trail. Review requires a quiescent trusted lab workspace; it does not stop unrelated processes or prove isolation. See the five policy documents under `docs/`.
+
+## Phase 4B1 — Security preflight (0.4.1)
+
+```powershell
+npm.cmd run bridge -- security preflight
+```
+
+Read-only inventory of expected lab paths and the existing global strict-deny configuration. The environment report shows only fixed candidate allowlist names and counts, never environment values or excluded names. The candidate is not applied to the live runner; PATH and TEMP would need explicit construction in a future isolated worker. The current Windows profile and OAuth storage remain shared with the user. Production gate is informational and always BLOCKED; existing lab commands are unchanged. A present binary is not a signature check. A present path is not a verified ACL. No model calls or filesystem/network isolation tests are performed. See `docs/SECURITY_ISOLATION_PLAN.md` before any further live execution.

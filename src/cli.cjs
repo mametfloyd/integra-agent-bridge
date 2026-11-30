@@ -6,12 +6,14 @@ const tasks = require('./tasks.cjs');
 const workspaces = require('./workspaces.cjs');
 const implementation = require('./implementation.cjs');
 const reviews = require('./reviews.cjs');
+const security = require('./security.cjs');
 const root = path.join(__dirname,'..','.local');
 async function main() {
     const args = process.argv.slice(2);
     const [cmd,id,approval,...extra] = args;
     let result;
-    if (cmd === 'task') {
+    if (cmd === 'security' && id === 'preflight' && args.length === 2) result = security.preflight({root});
+    else if (cmd === 'task') {
         const [, action, target, value] = args;
         if (action === 'list' && args.length === 2) result = tasks.list(root);
         else if (action === 'create' && args.length === 4) result = tasks.create(root,target,value);
