@@ -33,3 +33,16 @@ npm.cmd run bridge -- project inspect lab
 ```
 
 IDs use lowercase ASCII letters, digits and hyphens (starting with a letter, max 48 characters). Registration requires the actual Git root, not a subdirectory. Duplicate IDs and canonical roots are rejected. Inspect reads Git HEAD and branch (null if unavailable). Records reside in ignored `.local/projects/` and always have `executionPolicy: disabled`. A registry lock is fail-closed and needs manual investigation after a crash. Existing job records and fixed dummy runner are unchanged. Registry metadata is not an OS sandbox, not an authenticated approval mechanism and not a grant to access other projects. No remote, production, deployment or general execution support in Phase 2. Do not add secrets to project records. Windows runtime validation remains necessary.
+
+## Phase 3A — General task plans (0.3.0)
+
+Create a task specification JSON containing exactly `title`, `instructions`, `allowedFiles` (exact relative paths, not globs) and `acceptanceCriteria` (array of strings). Register a disposable repository and create its initial commit first. The bridge stores a snapshot of the specification, project root and full HEAD SHA, plus a SHA-256 digest in ignored `.local/tasks/`.
+
+```powershell
+npm.cmd run bridge -- task create lab "C:\path\to\task.json"
+npm.cmd run bridge -- task list
+npm.cmd run bridge -- task status TASK_ID
+npm.cmd run bridge -- task approve-plan TASK_ID SHA256_DIGEST
+```
+
+Review the full task status before approving. `PLAN_APPROVED` is approval of the specification only; all execution remains disabled. The current project HEAD must still match the recorded base at approval. The digest catches accidental edits and mismatches, not a malicious local actor who can rewrite the record and digest. Exact path validation is not an OS security boundary, and no worktree, general agent runner, cancellation or remote approval is available yet. Existing dummy jobs remain unchanged. Do not put credentials or private customer data in task specifications.

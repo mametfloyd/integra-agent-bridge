@@ -1,8 +1,8 @@
 {
   "name": "integra-agent-bridge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Local disposable-task orchestration and read-only project registry",
+  "description": "Local disposable-task orchestration and project registry and plan-only task specifications",
   "engines": {
     "node": ">=22"
   },

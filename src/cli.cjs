@@ -2,12 +2,20 @@
 const path = require('node:path');
 const {create,read,list,run,liveRunner} = require('./jobs.cjs');
 const projects = require('./projects.cjs');
+const tasks = require('./tasks.cjs');
 const root = path.join(__dirname,'..','.local');
 async function main() {
     const args = process.argv.slice(2);
     const [cmd,id,approval,...extra] = args;
     let result;
-    if (cmd === 'project') {
+    if (cmd === 'task') {
+        const [, action, target, value] = args;
+        if (action === 'list' && args.length === 2) result = tasks.list(root);
+        else if (action === 'create' && args.length === 4) result = tasks.create(root,target,value);
+        else if (action === 'status' && args.length === 3) result = tasks.read(root,target);
+        else if (action === 'approve-plan' && args.length === 4) result = tasks.approve(root,target,value);
+        else throw Error('Usage: bridge task list | task create PROJECT_ID SPEC_JSON | task status TASK_ID | task approve-plan TASK_ID SHA256 (plan only; execution disabled)');
+    } else if (cmd === 'project') {
         const [, action, projectId, repository] = args;
         if (action === 'list' && args.length === 2) result = projects.list(root);
         else if (action === 'register' && args.length === 4) result = projects.register(root,projectId,repository);
@@ -19,7 +27,7 @@ async function main() {
     else if (cmd==='run'&&id&&approval==='--approve-dummy-write'&&!extra.length) {
         result=await run(root,id,true,liveRunner);
         if(result.status!=='PASSED')process.exitCode=1;
-    } else throw Error('Usage: npm run bridge -- create | list | status JOB_ID | run JOB_ID --approve-dummy-write | project list/register/inspect');
+    } else throw Error('Usage: npm run bridge -- create | list | status JOB_ID | run JOB_ID --approve-dummy-write | project list/register/inspect | task list/create/status/approve-plan');
     console.log(JSON.stringify(result,null,2));
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});
