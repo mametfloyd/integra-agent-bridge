@@ -21,3 +21,15 @@ Creating a job does not call an AI. To inspect, run `npm.cmd run bridge -- statu
 Local CLI approval is a local operator action, not a cryptographically authenticated remote approval. Audit JSONL is not tamper-evident. This is not an OS security sandbox; V3 permission checks and sentinel hashes cover only tested paths. A crash may leave a worker lock and incomplete job. No auto-recovery or retry is implemented; inspect the worker and job before manually recovering. No cancellation, live event forwarding, Git integration, general project registry, or network restrictions have been implemented. Never use this version on a production repository. The mock tests do not prove Windows or Antigravity runtime compatibility.
 
 Next gates: deterministic sandbox/credential isolation tests, project policy registry, bounded adapters, durable recovery and cancellation, structured event capture, authenticated approvals, then MCP write capability and staging repository integration. GitHub remote creation is not part of this package.
+
+## Phase 2 — Project registry (0.2.0)
+
+Register an explicitly selected local Git worktree root by ID. This records metadata only; it never runs Antigravity, changes the registered repository, or authorizes any coding task. Use a disposable Git repository first.
+
+```powershell
+npm.cmd run bridge -- project list
+npm.cmd run bridge -- project register lab "C:\path\to\disposable-git-repo"
+npm.cmd run bridge -- project inspect lab
+```
+
+IDs use lowercase ASCII letters, digits and hyphens (starting with a letter, max 48 characters). Registration requires the actual Git root, not a subdirectory. Duplicate IDs and canonical roots are rejected. Inspect reads Git HEAD and branch (null if unavailable). Records reside in ignored `.local/projects/` and always have `executionPolicy: disabled`. A registry lock is fail-closed and needs manual investigation after a crash. Existing job records and fixed dummy runner are unchanged. Registry metadata is not an OS sandbox, not an authenticated approval mechanism and not a grant to access other projects. No remote, production, deployment or general execution support in Phase 2. Do not add secrets to project records. Windows runtime validation remains necessary.
