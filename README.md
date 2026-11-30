@@ -95,3 +95,13 @@ npm.cmd run bridge -- security preflight
 ```
 
 Read-only inventory of expected lab paths and the existing global strict-deny configuration. The environment report shows only fixed candidate allowlist names and counts, never environment values or excluded names. The candidate is not applied to the live runner; PATH and TEMP would need explicit construction in a future isolated worker. The current Windows profile and OAuth storage remain shared with the user. Production gate is informational and always BLOCKED; existing lab commands are unchanged. A present binary is not a signature check. A present path is not a verified ACL. No model calls or filesystem/network isolation tests are performed. See `docs/SECURITY_ISOLATION_PLAN.md` before any further live execution.
+
+## Phase 4B2a — Worker process compatibility probe (0.4.2)
+
+```powershell
+npm.cmd run bridge -- security worker-probe --approve-local-probe
+```
+
+Starts only a fixed, trusted Node.js child in a disposable empty directory under `IntegraSecurityLab`. It constructs an explicit environment, replaces inherited PATH and TEMP, injects a temporary synthetic canary into the controller process, and checks the actual child environment keys, cwd, temporary directory and absence of that canary. It reports only booleans and counts, never names/values of inherited or excluded variables. Empty probe directories are removed; unexpected contents are not removed recursively. No Antigravity, OAuth, network calls, credential reads, ACL changes or project tasks are involved. The existing live runner and legacy dummy runner are unchanged. This establishes only same-account child environment compatibility, not credential, filesystem, process tree or network isolation. Production remains blocked. Check host virtualization capabilities before choosing a dedicated worker boundary.
+
+Phase 4B2a correction (0.4.3): Windows libuv may fill omitted required identity environment variables from the parent. The trusted probe explicitly supplies nonempty synthetic LOGONSERVER, USERDOMAIN and USERNAME values; these do not change OS identity and are not a live-agent profile. The probe now checks exact names and values using an internal digest and reports only mismatch counts and booleans (no raw names, values or digest). Unknown extra keys, missing keys, duplicates and value drift remain failures. See Node.js v24.16.0 deps/uv/src/win/process.c, required_vars and make_program_env. Production remains blocked.

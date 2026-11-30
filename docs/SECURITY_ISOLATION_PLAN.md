@@ -15,3 +15,9 @@ Run only with explicit approval in a disposable test environment; use synthetic 
 ## 4B4: acceptance
 
 Require documented boundary configuration, credential separation, successful negative and positive controls, and independent review. Retain redacted logs locally. Current report remains BLOCKED; a later gate must actually enforce the approved scope before executing real project tasks. This document is a plan, not an attestation.
+
+### Phase 4B2a: compatibility probe before boundary provisioning
+
+Use `security worker-probe --approve-local-probe` to check that a trusted child receives only the explicitly constructed environment and uses the intended cwd and temp directory. The synthetic canary lives only temporarily in the controller process. Windows paths are reconstructed from the current profile and system root; no existing PATH is inherited. This is a same-account probe, not the isolated worker, and no isolation evidence is promoted. Host capability inventory and a decision about VM versus a dedicated standard account are required before provisioning. No live Antigravity call, global settings change, or production execution is part of this step.
+
+Phase 4B2a correction (0.4.3): Windows libuv may fill omitted required identity environment variables from the parent. The trusted probe explicitly supplies nonempty synthetic LOGONSERVER, USERDOMAIN and USERNAME values; these do not change OS identity and are not a live-agent profile. The probe now checks exact names and values using an internal digest and reports only mismatch counts and booleans (no raw names, values or digest). Unknown extra keys, missing keys, duplicates and value drift remain failures. See Node.js v24.16.0 deps/uv/src/win/process.c, required_vars and make_program_env. Production remains blocked.
