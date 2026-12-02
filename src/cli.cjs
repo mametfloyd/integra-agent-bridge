@@ -8,6 +8,7 @@ const implementation = require('./implementation.cjs');
 const reviews = require('./reviews.cjs');
 const security = require('./security.cjs');
 const workerProbe = require('./worker-probe.cjs');
+const sshTransport = require('./ssh-transport.cjs');
 const root = path.join(__dirname,'..','.local');
 async function main() {
     const args = process.argv.slice(2);
@@ -15,6 +16,7 @@ async function main() {
     let result;
     if (cmd === 'security' && id === 'preflight' && args.length === 2) result = security.preflight({root});
     else if (cmd === 'security' && id === 'worker-probe' && args.length === 3 && approval === '--approve-local-probe') { result = workerProbe.probe({approved:true}); if(result.status!=='PROBE_PASS') process.exitCode=1; }
+    else if (cmd === 'security' && id === 'ssh-probe' && args.length === 4 && args[3] === '--approve-ssh-probe') { result = sshTransport.probe({approved:true,fingerprint:approval}); if(result.status!=='TRANSPORT_PROBE_PASS') process.exitCode=1; }
     else if (cmd === 'task') {
         const [, action, target, value] = args;
         if (action === 'list' && args.length === 2) result = tasks.list(root);
