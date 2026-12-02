@@ -121,4 +121,25 @@ function protocolProbe({approved=false,fingerprint}={}) {
     const req=wire.createRequest('status',randomUUID());
     return interpretProtocol(boundedSpawn(p.exe,p.args,env,p.sshDir,wire.encodeRequest(req)),req);
 }
-module.exports={probe,protocolProbe,plan,validateKey,interpret,interpretProtocol,boundedSpawn,buildSshEnvironment};
+const LAB_FIXTURES=Object.freeze(['ACCEPTED','RUNNING','SUCCEEDED','FAILED'].map((state,i)=>Object.freeze({jobId:`10000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,snapshot:Object.freeze({state,revision:Math.min(i+1,3),evidenceDigest:i<2?null:createHash('sha256').update('synthetic:'+state).digest('hex')})})));
+function interpretLifecycle(child,req,fixture) {
+    if(!LAB_FIXTURES.includes(fixture)||req.operation!=='status'||req.jobId!==fixture.jobId) throw Error('SSH_LAB_STATUS_ONLY');
+    const reason=captureFailure(child);
+    if(reason) return {ok:false,reason};
+    let reply;
+    try {reply=wire.decodeReply(child.stdout,req);}catch{return {ok:false,reason:'SSH_INVALID_PROTOCOL_REPLY'};}
+    const expected=wire.createReply(req,{outcome:'snapshot',snapshot:fixture.snapshot});
+    if(!child.stdout.equals(wire.encodeReply(expected)))return {ok:false,reason:'SSH_UNEXPECTED_LAB_SNAPSHOT'};
+    return {ok:true,jobId:req.jobId,requestId:req.requestId,snapshot:reply.snapshot};
+}
+function lifecycleProbe({approved=false,fingerprint}={}) {
+    if(approved!==true)throw Error('EXPLICIT_LIFECYCLE_PROBE_APPROVAL_REQUIRED');
+    const {p,env}=checkedContext(fingerprint,true),checks=[];
+    for(const fixture of LAB_FIXTURES){
+        const req=wire.createRequest('status',fixture.jobId);
+        const result=interpretLifecycle(boundedSpawn(p.exe,p.args,env,p.sshDir,wire.encodeRequest(req)),req,fixture);
+        checks.push(result);if(!result.ok)break;
+    }
+    return {schemaVersion:1,phase:'4C.2b',status:checks.length===4&&checks.every(x=>x.ok)?'LIFECYCLE_PROBE_PASS':'LIFECYCLE_PROBE_FAILED',checks,syntheticOnly:true,agentInvoked:false,productionGate:'BLOCKED',executionPolicy:'disabled'};
+}
+module.exports={LAB_FIXTURES,interpretLifecycle,lifecycleProbe,probe,protocolProbe,plan,validateKey,interpret,interpretProtocol,boundedSpawn,buildSshEnvironment};

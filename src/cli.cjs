@@ -18,7 +18,8 @@ async function main() {
     else if (cmd === 'security' && id === 'worker-probe' && args.length === 3 && approval === '--approve-local-probe') { result = workerProbe.probe({approved:true}); if(result.status!=='PROBE_PASS') process.exitCode=1; }
     else if (cmd === 'security' && id === 'ssh-probe' && args.length === 4 && args[3] === '--approve-ssh-probe') { result = sshTransport.probe({approved:true,fingerprint:approval}); if(result.status!=='TRANSPORT_PROBE_PASS') process.exitCode=1; }
     else if (cmd === 'security' && id === 'protocol-probe' && args.length === 4 && args[3] === '--approve-protocol-probe') { result = sshTransport.protocolProbe({approved:true,fingerprint:approval}); if(result.status!=='PROTOCOL_PROBE_PASS') process.exitCode=1; }
-    else if (cmd === 'security') throw Error('Usage: bridge security preflight | worker-probe --approve-local-probe | ssh-probe SHA256:FINGERPRINT --approve-ssh-probe | protocol-probe SHA256:FINGERPRINT --approve-protocol-probe');
+    else if (cmd === 'security' && id === 'lifecycle-probe' && args.length === 4 && args[3] === '--approve-lifecycle-probe') { result = sshTransport.lifecycleProbe({approved:true,fingerprint:approval}); if(result.status!=='LIFECYCLE_PROBE_PASS') process.exitCode=1; }
+    else if (cmd === 'security') throw Error('Usage: bridge security preflight | worker-probe --approve-local-probe | ssh-probe SHA256:FINGERPRINT --approve-ssh-probe | protocol-probe SHA256:FINGERPRINT --approve-protocol-probe | lifecycle-probe SHA256:FINGERPRINT --approve-lifecycle-probe');
     else if (cmd === 'task') {
         const [, action, target, value] = args;
         if (action === 'list' && args.length === 2) result = tasks.list(root);
