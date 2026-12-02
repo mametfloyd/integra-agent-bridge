@@ -136,3 +136,5 @@ See [protocol transport](docs/PROTOCOL_TRANSPORT.md) for the bounded SSH stdin/s
 Python SQLite foundation only. See [job lifecycle](docs/JOB_LIFECYCLE.md). Run on Linux/Debian: `python3 -I -B -m unittest discover -s worker -p test_job_store.py -v`. No SSH endpoint or runner changes; production remains BLOCKED.
 
 Phase 4C.2b: sealed synthetic lifecycle status over SSH (read-only, no dispatch). See [SEALED_LIFECYCLE_LAB](docs/SEALED_LIFECYCLE_LAB.md).
+
+Phase 4C.3a: local synthetic direct-child timeout and cancellation (0.4.10). See [PROCESS_LAB](docs/PROCESS_LAB.md). No live endpoint or Antigravity changes. Production remains BLOCKED.

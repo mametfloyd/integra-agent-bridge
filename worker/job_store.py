@@ -58,6 +58,10 @@ def start_digest(request_id, job_id):
 class JobStore:
     """Trusted local API only. Opening never creates a missing database."""
 
+    schema = SCHEMA
+    schema_version = SCHEMA_VERSION
+    terminal_states = TERMINAL
+
     def __init__(self, path):
         self.path = Path(path).absolute()
 
@@ -69,7 +73,7 @@ class JobStore:
         os.close(fd)
         # On failure retain the incomplete file for manual inspection; never silently reset.
         with store._connection(validate=False) as db:
-            db.executescript(SCHEMA)
+            db.executescript(store.schema)
         return store
 
     @contextmanager
@@ -83,7 +87,7 @@ class JobStore:
             db.execute('PRAGMA foreign_keys = ON')
             db.execute('PRAGMA synchronous = FULL')
             if validate and (db.execute('PRAGMA application_id').fetchone()[0] != APP_ID
-                             or db.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION):
+                             or db.execute('PRAGMA user_version').fetchone()[0] != self.schema_version):
                 raise StoreError('STORE_VERSION_MISMATCH')
             yield db
         finally:
@@ -139,7 +143,7 @@ class JobStore:
         if target == 'RUNNING':
             if evidence_digest is not None:
                 raise StoreError('INVALID_EVIDENCE')
-        elif target in TERMINAL:
+        elif target in self.terminal_states:
             if type(evidence_digest) is not str or SHA.fullmatch(evidence_digest) is None:
                 raise StoreError('INVALID_EVIDENCE')
         else:
@@ -151,7 +155,7 @@ class JobStore:
             if current['revision'] != expected_revision:
                 raise StoreError('REVISION_CONFLICT')
             if not ((current['state'] == 'ACCEPTED' and target == 'RUNNING')
-                    or (current['state'] == 'RUNNING' and target in TERMINAL)):
+                    or (current['state'] == 'RUNNING' and target in self.terminal_states)):
                 raise StoreError('INVALID_TRANSITION')
             updated = db.execute('UPDATE jobs SET state=?, revision=revision+1, evidence_digest=? '
                                  'WHERE job_id=? AND revision=?',
