@@ -1,0 +1,2 @@
+worker/*.sh text eol=lf
+worker/*.py text eol=lf

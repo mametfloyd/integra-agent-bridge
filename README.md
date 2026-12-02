@@ -126,3 +126,7 @@ npm.cmd run bridge -- security ssh-probe SHA256:YOUR_VERIFIED_FINGERPRINT --appr
 Fixed non-interactive connectivity probe only, using the pre-provisioned restricted Debian SSH identity and the manually loaded native Windows SSH agent. Strict known-host verification, explicit public-key fingerprint, no shell, bounded capture and timeout, exact ready marker. No arbitrary command, worker protocol frames, AI call, job start, automatic retry or production authorization. Existing runners unchanged. See `docs/SSH_TRANSPORT.md` for setup, limitations and remaining gates. Production remains BLOCKED.
 
 Phase 4C.1b compatibility correction (0.4.6): operator differential tests on Windows OpenSSH 9.5p2 isolated missing `ProgramData` as the cause of silent exit 255. The SSH-only environment now adds exactly this case-insensitively resolved, validated local directory to the existing 15-key baseline. No `ALLUSERSPROFILE`, real identity variables, arbitrary inherited environment, or changes to the worker helper. The exact CLI probe still requires Windows live verification; production remains BLOCKED.
+
+## Phase 4C.1b read-only protocol transport (0.4.7)
+
+See [protocol transport](docs/PROTOCOL_TRANSPORT.md) for the bounded SSH stdin/stdout status probe. No job execution or lifecycle is enabled.
