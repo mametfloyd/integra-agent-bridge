@@ -130,3 +130,7 @@ Phase 4C.1b compatibility correction (0.4.6): operator differential tests on Win
 ## Phase 4C.1b read-only protocol transport (0.4.7)
 
 See [protocol transport](docs/PROTOCOL_TRANSPORT.md) for the bounded SSH stdin/stdout status probe. No job execution or lifecycle is enabled.
+
+## Phase 4C.2a offline synthetic job store (0.4.8)
+
+Python SQLite foundation only. See [job lifecycle](docs/JOB_LIFECYCLE.md). Run on Linux/Debian: `python3 -I -B -m unittest discover -s worker -p test_job_store.py -v`. No SSH endpoint or runner changes; production remains BLOCKED.
