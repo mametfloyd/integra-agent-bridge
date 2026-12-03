@@ -3,11 +3,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const {createHash}=require('node:crypto');
-const {spawn}=require('node:child_process');
-const readline=require('node:readline');
 const tasks=require('./tasks.cjs');
 const workspaces=require('./workspaces.cjs');
-const {tracker}=require('./tool-events.cjs');
 const files=['index.html','styles.css'];
 const seeds={'index.html':'<!-- INTEGRA_STAGE_PLACEHOLDER -->\n','styles.css':'/* INTEGRA_STAGE_PLACEHOLDER */\n'};
 function seedStage(stage){
@@ -32,42 +29,11 @@ function validateArtifacts(dir){
   if(/<\s*(?:script|iframe|object|embed|base|form)\b|\bon[a-z]+\s*=|\b(?:javascript|data|https?|file):|(?:src|href)\s*=\s*["']\s*\/\//i.test(html)||/@import\b|url\s*\(/i.test(css))throw Error('UNSUPPORTED_ACTIVE_OR_EXTERNAL_CONTENT');
   return result;
 }
-function filteredEnv(){const env={...process.env};for(const k of Object.keys(env))if(/TOKEN|SECRET|PASSWORD|API_?KEY|CREDENTIAL|PRIVATE_?KEY|AUTHORIZATION/i.test(k)||/^(NODE_OPTIONS|NODE_PATH|GOOGLE_CLOUD_PROJECT|GOOGLE_CLOUD_LOCATION|GCLOUD_PROJECT)$/i.test(k))delete env[k];return env;}
-async function liveRunner({stage,settings,prompt,dir}){
-  if(process.platform!=='win32')throw Error('WINDOWS_REQUIRED');
-  const child=spawn('agy.exe',['--sandbox','--mode','accept-edits','--settings',settings,'--disable-slash-commands','--print-timeout','120s','--output-format','stream-json','--print',prompt],{cwd:stage,env:filteredEnv(),shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});
-  let raw='',stderr='',invalid=false,init=false,final=null,expired=false,error=false;
-  const tools=tracker(stage,files);
-  const lines=readline.createInterface({input:child.stdout,crlfDelay:Infinity});
-  child.on('error',()=>{error=true;});
-  child.stderr.on('data',b=>{stderr+=(b.toString()).slice(0,Math.max(0,65536-stderr.length));});
-  lines.on('line',line=>{
-    if(!line.trim())return;
-    if(raw.length+line.length>1048576){invalid=true;child.kill();return;}
-    raw+=line+'\n';let m;try{m=JSON.parse(line);}catch{invalid=true;return;}
-    if(m.event==='init'){init=typeof m.init?.cwd==='string'&&same(m.init.cwd,stage)&&m.init?.permission_mode==='request-review';if(!init)child.kill();console.log('INIT_PROFILE_AND_CWD_MATCH',init);}
-    if(m.event==='step_update'&&m.step_update?.step_type==='tool'){
-      const s=m.step_update,name=s.tool_name||s.tool_info?.name;
-      const rejected=tools.ingest(s);
-      console.log('TOOL_EVENT',JSON.stringify({name:String(name).replace(/[^a-z0-9_-]/gi,'').slice(0,60),step:Number.isInteger(s.step_index)?s.step_index:null,state:String(s.state).replace(/[^a-z0-9_-]/gi,'').slice(0,30),targetVerified:!rejected}));
-      if(rejected){console.log('TOOL_REJECTED',rejected);child.kill();}
-    }
-    if(m.event==='result')final=m.result;
-  });
-  const timer=setTimeout(()=>{expired=true;child.kill();},150000);
-  const [code,signal]=await new Promise(resolve=>child.once('close',(...args)=>resolve(args)));
-  clearTimeout(timer);lines.close();
-  fs.writeFileSync(path.join(dir,'implementation-events.ndjson'),raw,{flag:'wx',mode:0o600});
-  if(stderr)fs.writeFileSync(path.join(dir,'implementation-stderr.log'),stderr,{flag:'wx',mode:0o600});
-  if(tools.reason())throw Error(tools.reason());
-  if(expired)throw Error('AGENT_TIMEOUT');
-  if(error||signal||code!==0||invalid||!init||!final||!['SUCCESS','OK'].includes(final.status)||final.finished_reason||final.error)throw Error('AGENT_EXECUTION_NOT_VERIFIED');
-  if(!tools.complete())throw Error('TOOL_COMPLETION_NOT_VERIFIED');
-  return true;
-}
+async function liveRunner(){throw Error('LIVE_EXECUTION_DISABLED');}
 function report(root,id){tasks.read(root,id);const p=path.join(root,'tasks',id,'implementation.json');return JSON.parse(readFile(p).toString('utf8'));}
 async function run(root,id,digest,approved,{labRoot=path.join(os.homedir(),'IntegraSecurityLab','registry-test-project'),runner=liveRunner,globalSettings=path.join(os.homedir(),'.gemini','antigravity-cli','settings.json')}={}){
   if(approved!==true)throw Error('EXPLICIT_LAB_IMPLEMENTATION_APPROVAL_REQUIRED');
+  if(runner===liveRunner||typeof runner!=='function')throw Error('LIVE_EXECUTION_DISABLED');
   const task=tasks.read(root,id);
   if(task.digest!==digest)throw Error('TASK_DIGEST_MISMATCH');
   if(task.projectId!=='lab'||task.status!=='PLAN_APPROVED'||JSON.stringify([...task.allowedFiles].sort())!==JSON.stringify(files))throw Error('PHASE3C_STATIC_LAB_ONLY');

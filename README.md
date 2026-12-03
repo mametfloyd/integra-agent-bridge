@@ -14,7 +14,7 @@ npm.cmd run bridge -- create
 npm.cmd run bridge -- list
 ```
 
-Creating a job does not call an AI. To inspect, run `npm.cmd run bridge -- status JOB_ID`. To explicitly authorize the fixed dummy integration job (optional), run `npm.cmd run bridge -- run JOB_ID --approve-dummy-write` with the ID returned by create. It calls the preserved V3 script and creates a new lab workspace. No production repository is accepted. Logs and records are stored under `.local/` and ignored by Git; V3 raw logs remain in IntegraSecurityLab.
+Historical Phase 1 workflow (live execution retired in v0.4.15). Creating a job does not call an AI. To inspect, run `npm.cmd run bridge -- status JOB_ID`. To explicitly authorize the fixed dummy integration job (optional), run `npm.cmd run bridge -- run JOB_ID --approve-dummy-write` with the ID returned by create. It calls the preserved V3 script and creates a new lab workspace. No production repository is accepted. Logs and records are stored under `.local/` and ignored by Git; V3 raw logs remain in IntegraSecurityLab.
 
 ## Security limitations
 
@@ -58,7 +58,7 @@ npm.cmd run bridge -- task workspace TASK_ID
 
 The workspace command verifies the task, base commit, worktree identity, actual file paths (including ignored files), symlinks and staged paths. It fails for unexpected files, directories, unsafe entries or staged changes. An empty workspace is valid preparation, not a completed task. A failed preparation retains a lock and any partial files for manual inspection; no automatic recovery or deletion. The worktree record is local and ignored by Git. These checks are for a trusted disposable lab only, not an OS sandbox or proof of comprehensive isolation. No production checkout, AI execution, remote operation or deployment is enabled. Do not place secrets in the lab.
 
-## Phase 3C — Static lab implementation pilot (0.3.2)
+## Phase 3C — Historical static lab implementation pilot (0.3.2; live execution retired in v0.4.15)
 
 Only a plan-approved `lab` task with exactly `index.html` and `styles.css` and a prepared, empty worktree is accepted. Explicit local approval is required for one headless run. The agent receives a separate staging directory with no Git metadata. It uses the tested session-only request-review profile; terminal, URL and MCP tools remain denied. The original global strict policy must remain intact. The previous lab sentinel must exist. No arbitrary code is executed or browser opened by the bridge.
 
@@ -155,3 +155,7 @@ See [transactional audit lab](docs/AUDIT_LAB.md). New schema 3 only; no live exe
 ### Phase 4C.7a synthetic composition (v0.4.14)
 
 See [Integration lab](docs/INTEGRATION_LAB.md). The audited process-group and read-only recovery adapter are local test fixtures only; the installed sealed endpoint and production gate remain unchanged.
+
+### Phase 4D.1 — retire legacy live Windows execution (v0.4.15)
+
+The bundled CLI `run` and `task implement` and the historical live diagnostic now refuse live execution before accessing job state. Injected local test callbacks remain for unit tests only. See [security audit findings](docs/SECURITY_AUDIT_4D1.md). This is not OS-level isolation or a production approval. No Debian changes.

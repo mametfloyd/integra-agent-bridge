@@ -45,7 +45,7 @@ function preflight({home=os.homedir(),env=process.env,platform=process.platform,
     const lab=path.join(home,'IntegraSecurityLab');
     const candidate=path.join(home,'AppData','Local','agy','bin','agy.exe');
     return {
-        schemaVersion:1, phase:'4B1', platform, node:process.version,
+        schemaVersion:1, phase:'4D.1', platform, node:process.version,
         checks:{
             bridgeState:root ? classify(root,'directory') : 'NOT_CHECKED',
             labRoot:classify(lab,'directory'),
@@ -56,8 +56,8 @@ function preflight({home=os.homedir(),env=process.env,platform=process.platform,
         },
         environment:environmentSummary(env),
         evidence:{filesystemReadIsolation:'NOT_VERIFIED',filesystemWriteIsolation:'NOT_VERIFIED',credentialIsolation:'NOT_VERIFIED',networkIsolation:'NOT_VERIFIED',processTreeIsolation:'NOT_VERIFIED'},
-        productionGate:'BLOCKED', executionPolicy:'disabled', agentInvoked:false,
-        note:'Read-only inventory. Candidate environment is not used by current lab runner. Path and policy checks are not OS isolation evidence.'
+        productionGate:'BLOCKED', executionPolicy:'disabled', agentInvoked:false, legacyLiveExecution:'DISABLED_IN_BUNDLED_ENTRYPOINTS',
+        note:'Read-only inventory. Bundled Windows live execution paths are disabled; injected test callbacks are not an OS boundary. Path and policy checks are not OS isolation evidence.'
     };
 }
 module.exports={preflight,environmentSummary,policySummary,classify};

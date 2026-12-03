@@ -1,6 +1,6 @@
 'use strict';
 const path = require('node:path');
-const {create,read,list,run,liveRunner} = require('./jobs.cjs');
+const {create,read,list} = require('./jobs.cjs');
 const projects = require('./projects.cjs');
 const tasks = require('./tasks.cjs');
 const workspaces = require('./workspaces.cjs');
@@ -27,7 +27,7 @@ async function main() {
         else if (action === 'status' && args.length === 3) result = tasks.read(root,target);
         else if (action === 'approve-plan' && args.length === 4) result = tasks.approve(root,target,value);
         else if (action === 'prepare' && args.length === 5 && args[4] === '--approve-lab-worktree') result = workspaces.prepare(root,target,value);
-        else if (action === 'implement' && args.length === 5 && args[4] === '--approve-lab-implementation') { result = await implementation.run(root,target,value,true); if (result.status !== 'REVIEW_REQUIRED') process.exitCode=1; }
+        else if (action === 'implement' && args.length === 5 && args[4] === '--approve-lab-implementation') throw Error('LIVE_EXECUTION_DISABLED');
         else if (action === 'implementation' && args.length === 3) result = implementation.report(root,target);
         else if (action === 'review' && args.length === 3) result = reviews.inspect(root,target);
         else if (action === 'review-decide' && args.length === 6 && args[5] === '--approve-review-decision') result = reviews.decide(root,target,value,args[4],true);
@@ -43,8 +43,7 @@ async function main() {
     else if (cmd==='list'&&!id) result=list(root).map(({events,...meta})=>meta);
     else if (cmd==='status'&&id&&!approval) result=read(root,id);
     else if (cmd==='run'&&id&&approval==='--approve-dummy-write'&&!extra.length) {
-        result=await run(root,id,true,liveRunner);
-        if(result.status!=='PASSED')process.exitCode=1;
+        throw Error('LIVE_EXECUTION_DISABLED');
     } else throw Error('Usage: npm run bridge -- create | list | status JOB_ID | run JOB_ID --approve-dummy-write | project list/register/inspect | task list/create/status/approve-plan/prepare/workspace');
     console.log(JSON.stringify(result,null,2));
 }
