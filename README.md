@@ -159,3 +159,8 @@ See [Integration lab](docs/INTEGRATION_LAB.md). The audited process-group and re
 ### Phase 4D.1 — retire legacy live Windows execution (v0.4.15)
 
 The bundled CLI `run` and `task implement` and the historical live diagnostic now refuse live execution before accessing job state. Injected local test callbacks remain for unit tests only. See [security audit findings](docs/SECURITY_AUDIT_4D1.md). This is not OS-level isolation or a production approval. No Debian changes.
+
+## Phase 4D.2a - transient cgroup verification (0.4.16)
+
+Administrator-approved synthetic systemd lab only. See `docs/CGROUP_LAB.md`.
+No remote dispatch, production execution, Antigravity invocation, or persistent service installation.
