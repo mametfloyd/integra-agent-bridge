@@ -143,3 +143,7 @@ Phase 4C.3a: local synthetic direct-child timeout and cancellation (0.4.10). See
 
 Linux-only isolated process-group lab; see [PROCESS_TREE_LAB](docs/PROCESS_TREE_LAB.md).
 No SSH execution, production access, or Antigravity invocation is enabled.
+
+## Phase 4C.5a - Read-only crash reconciliation (0.4.12)
+
+See `docs/RECOVERY_LAB.md`. Local synthetic crash fixtures and read-only restart classification; no replay, remote execution, or endpoint changes. Production remains BLOCKED.
