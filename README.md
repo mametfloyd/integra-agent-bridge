@@ -147,3 +147,7 @@ No SSH execution, production access, or Antigravity invocation is enabled.
 ## Phase 4C.5a - Read-only crash reconciliation (0.4.12)
 
 See `docs/RECOVERY_LAB.md`. Local synthetic crash fixtures and read-only restart classification; no replay, remote execution, or endpoint changes. Production remains BLOCKED.
+
+### Phase 4C.6a — synthetic audit lab (v0.4.13)
+
+See [transactional audit lab](docs/AUDIT_LAB.md). New schema 3 only; no live execution or endpoint changes.

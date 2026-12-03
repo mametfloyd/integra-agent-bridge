@@ -116,6 +116,9 @@ class JobStore:
         with self._connection() as db:
             return self._snapshot(db, job_id)
 
+    def _record_event(self, db, job_id):
+        """Optional transactional hook for the isolated audit lab."""
+
     def admit(self, request_id, job_id):
         """Admit a synthetic job once; identical replay returns its current snapshot."""
         digest = start_digest(request_id, job_id)
@@ -133,6 +136,7 @@ class JobStore:
                 raise StoreError('JOB_ID_CONFLICT')
             db.execute("INSERT INTO jobs VALUES (?, 'ACCEPTED', 1, NULL)", (job_id,))
             db.execute('INSERT INTO admissions VALUES (?, ?, ?)', (request_id, job_id, digest))
+            self._record_event(db, job_id)
             return {'created': True, 'snapshot': self._snapshot(db, job_id)}
 
     def transition(self, job_id, expected_revision, target, evidence_digest=None):
@@ -162,4 +166,5 @@ class JobStore:
                                  (target, evidence_digest, job_id, expected_revision))
             if updated.rowcount != 1:
                 raise StoreError('REVISION_CONFLICT')
+            self._record_event(db, job_id)
             return self._snapshot(db, job_id)
