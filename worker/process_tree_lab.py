@@ -82,55 +82,65 @@ def _ready(child):
 def run(profile):
     if profile not in _PROFILES:
         raise ValueError('PROFILE_DENIED')
-    _subreaper()
     with tempfile.TemporaryDirectory(prefix='integra-tree-') as tmp:
         store = ProcessLabStore.initialize(Path(tmp)/'tree.sqlite3')
         job = str(uuid4())
         store.admit(str(uuid4()), job)
-        store.transition(job, 1, 'RUNNING')
-        if profile == 'pre-cancel':
-            state, reason, code, descendants = 'CANCELLED', 'PRE_SPAWN_CANCEL', None, []
-        else:
-            child = subprocess.Popen([sys.executable, '-I', '-B', '-c', _PROFILES[profile]],
-                                     start_new_session=True, env={}, stdin=subprocess.DEVNULL,
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True)
-            try:
-                _ready(child)
-                deadline = time.monotonic()+0.25
-                while not _exit_observed(child.pid) and time.monotonic() < deadline:
-                    if profile == 'cancel':
-                        break  # fixed synthetic cancellation after readiness
-                    time.sleep(0.01)
-                natural = _exit_observed(child.pid)
-            finally:
-                try:
-                    code, descendants = _cleanup(child)
-                finally:
-                    child.stdout.close()
-            if profile == 'success':
-                if not natural or code != 0 or descendants:
-                    raise RuntimeError('UNEXPECTED_SUCCESS_FIXTURE')
-                state, reason = 'SUCCEEDED', 'NO_DESCENDANTS'
-            else:
-                if descendants != [-signal.SIGKILL]:
-                    raise RuntimeError('EXPECTED_DESCENDANT_NOT_REAPED')
-                if profile == 'orphan':
-                    if not natural or code != 0:
-                        raise RuntimeError('EXPECTED_LEADER_EXIT')
-                    state, reason = 'FAILED', 'DESCENDANT_AFTER_LEADER_EXIT'
-                elif natural:
-                    raise RuntimeError('UNEXPECTED_LEADER_EXIT')
-                else:
-                    state, reason = ('CANCELLED', 'SYNTHETIC_CANCEL') if profile == 'cancel' else ('TIMED_OUT', 'DEADLINE_REACHED')
-        evidence = {'syntheticOnly': True, 'jobId': job, 'profile': profile, 'state': state,
-                    'reason': reason, 'leaderExit': code, 'descendantExits': descendants,
-                    'allChildrenReaped': True, 'childSpawned': profile != 'pre-cancel'}
-        digest = hashlib.sha256((json.dumps(evidence,separators=(',',':'))+'\n').encode('ascii')).hexdigest()
-        snapshot = store.transition(job, 2, state, digest)
-        if ProcessLabStore(store.path).status(job) != snapshot:
-            raise RuntimeError('SNAPSHOT_MISMATCH')
-        return {'snapshot': snapshot, 'evidence': evidence}
+        return run_admitted_fixture(store, job, profile)
 
+
+def run_admitted_fixture(store, job, profile):
+    """Internal fixed fixture; invoke only in a dedicated standalone supervisor."""
+    if profile not in _PROFILES:
+        raise ValueError('PROFILE_DENIED')
+    # Lazy import avoids changing the legacy store and prevents arbitrary subclasses.
+    from audit_lab import AuditLabStore
+    if type(store) not in (ProcessLabStore, AuditLabStore):
+        raise ValueError('STORE_DENIED')
+    _subreaper()
+    store.transition(job, 1, 'RUNNING')
+    if profile == 'pre-cancel':
+        state, reason, code, descendants = 'CANCELLED', 'PRE_SPAWN_CANCEL', None, []
+    else:
+        child = subprocess.Popen([sys.executable, '-I', '-B', '-c', _PROFILES[profile]],
+                                 start_new_session=True, env={}, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True)
+        try:
+            _ready(child)
+            deadline = time.monotonic()+0.25
+            while not _exit_observed(child.pid) and time.monotonic() < deadline:
+                if profile == 'cancel':
+                    break  # fixed synthetic cancellation after readiness
+                time.sleep(0.01)
+            natural = _exit_observed(child.pid)
+        finally:
+            try:
+                code, descendants = _cleanup(child)
+            finally:
+                child.stdout.close()
+        if profile == 'success':
+            if not natural or code != 0 or descendants:
+                raise RuntimeError('UNEXPECTED_SUCCESS_FIXTURE')
+            state, reason = 'SUCCEEDED', 'NO_DESCENDANTS'
+        else:
+            if descendants != [-signal.SIGKILL]:
+                raise RuntimeError('EXPECTED_DESCENDANT_NOT_REAPED')
+            if profile == 'orphan':
+                if not natural or code != 0:
+                    raise RuntimeError('EXPECTED_LEADER_EXIT')
+                state, reason = 'FAILED', 'DESCENDANT_AFTER_LEADER_EXIT'
+            elif natural:
+                raise RuntimeError('UNEXPECTED_LEADER_EXIT')
+            else:
+                state, reason = ('CANCELLED', 'SYNTHETIC_CANCEL') if profile == 'cancel' else ('TIMED_OUT', 'DEADLINE_REACHED')
+    evidence = {'syntheticOnly': True, 'jobId': job, 'profile': profile, 'state': state,
+                'reason': reason, 'leaderExit': code, 'descendantExits': descendants,
+                'allChildrenReaped': True, 'childSpawned': profile != 'pre-cancel'}
+    digest = hashlib.sha256((json.dumps(evidence,separators=(',',':'))+'\n').encode('ascii')).hexdigest()
+    snapshot = store.transition(job, 2, state, digest)
+    if type(store)(store.path).status(job) != snapshot:
+        raise RuntimeError('SNAPSHOT_MISMATCH')
+    return {'snapshot': snapshot, 'evidence': evidence}
 
 if __name__ == '__main__':
     if len(sys.argv) != 2 or sys.argv[1] not in _PROFILES:

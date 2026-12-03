@@ -151,3 +151,7 @@ See `docs/RECOVERY_LAB.md`. Local synthetic crash fixtures and read-only restart
 ### Phase 4C.6a — synthetic audit lab (v0.4.13)
 
 See [transactional audit lab](docs/AUDIT_LAB.md). New schema 3 only; no live execution or endpoint changes.
+
+### Phase 4C.7a synthetic composition (v0.4.14)
+
+See [Integration lab](docs/INTEGRATION_LAB.md). The audited process-group and read-only recovery adapter are local test fixtures only; the installed sealed endpoint and production gate remain unchanged.

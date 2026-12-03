@@ -29,29 +29,35 @@ def reconcile(path, job_id):
         if (db.execute('PRAGMA application_id').fetchone()[0] != APP_ID or
                 db.execute('PRAGMA user_version').fetchone()[0] != ProcessLabStore.schema_version):
             raise StoreError('STORE_VERSION_MISMATCH')
-        snapshot = ProcessLabStore._snapshot(db, job_id)
-        admission = db.execute('SELECT request_id, request_digest FROM admissions WHERE job_id=?',
-                               (job_id,)).fetchone()
-        if snapshot is None:
-            if admission is not None:
-                raise StoreError('STORE_INCONSISTENT')
-            disposition = 'JOB_UNKNOWN'
-        else:
-            if admission is None or start_digest(admission[0], job_id) != admission[1]:
-                raise StoreError('STORE_INCONSISTENT')
-            state, revision, digest = (snapshot[k] for k in ('state', 'revision', 'evidenceDigest'))
-            if (state, revision, digest) == ('ACCEPTED', 1, None):
-                disposition = 'PENDING_REVIEW'
-            elif (state, revision, digest) == ('RUNNING', 2, None):
-                disposition = 'INDETERMINATE_RUNNING'
-            elif (state in ProcessLabStore.terminal_states and revision == 3 and
-                  type(digest) is str and SHA.fullmatch(digest)):
-                disposition = 'TERMINAL_RECORDED'
-            else:
-                raise StoreError('STORE_INCONSISTENT')
+        result = classify_snapshot(db, job_id)
         db.execute('COMMIT')
-        return {'jobId': job_id, 'snapshot': snapshot, 'disposition': disposition,
-                'automaticReplayAllowed': False, 'processLivenessVerified': False,
-                'terminalEvidenceVerified': False}
+        return result
     finally:
         db.close()
+
+
+def classify_snapshot(db, job_id):
+    """Internal helper; caller establishes a verified read transaction."""
+    snapshot = ProcessLabStore._snapshot(db, job_id)
+    admission = db.execute('SELECT request_id, request_digest FROM admissions WHERE job_id=?',
+                           (job_id,)).fetchone()
+    if snapshot is None:
+        if admission is not None:
+            raise StoreError('STORE_INCONSISTENT')
+        disposition = 'JOB_UNKNOWN'
+    else:
+        if admission is None or start_digest(admission[0], job_id) != admission[1]:
+            raise StoreError('STORE_INCONSISTENT')
+        state, revision, digest = (snapshot[k] for k in ('state', 'revision', 'evidenceDigest'))
+        if (state, revision, digest) == ('ACCEPTED', 1, None):
+            disposition = 'PENDING_REVIEW'
+        elif (state, revision, digest) == ('RUNNING', 2, None):
+            disposition = 'INDETERMINATE_RUNNING'
+        elif (state in ProcessLabStore.terminal_states and revision == 3 and
+              type(digest) is str and SHA.fullmatch(digest)):
+            disposition = 'TERMINAL_RECORDED'
+        else:
+            raise StoreError('STORE_INCONSISTENT')
+    return {'jobId': job_id, 'snapshot': snapshot, 'disposition': disposition,
+            'automaticReplayAllowed': False, 'processLivenessVerified': False,
+            'terminalEvidenceVerified': False}
