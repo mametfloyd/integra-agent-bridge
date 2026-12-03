@@ -164,3 +164,5 @@ The bundled CLI `run` and `task implement` and the historical live diagnostic no
 
 Administrator-approved synthetic systemd lab only. See `docs/CGROUP_LAB.md`.
 No remote dispatch, production execution, Antigravity invocation, or persistent service installation.
+
+Phase 4D.3a: fixed non-root live SSH disconnect lab; see [DISCONNECT_LAB](docs/DISCONNECT_LAB.md). Production remains BLOCKED.
