@@ -1,6 +1,6 @@
 {
   "name": "integra-agent-bridge",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "private": true,
   "description": "Local disposable-task orchestration and project registry and plan-only task specifications and lab worktrees",
   "engines": {

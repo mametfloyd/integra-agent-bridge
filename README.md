@@ -179,3 +179,7 @@ Read-only administrator-approved boundary checks; see docs/BOUNDARY_LAB.md. Prod
 ### Phase 4D.6a (v0.4.20): bounded performance baseline
 
 See docs/PERFORMANCE_LAB.md. Non-root synthetic benchmark only; no security checks removed. Production remains BLOCKED.
+
+### Phase 4D.7a (v0.4.21): restricted lab acceptance
+
+See [restricted lab acceptance](docs/SECURITY_ACCEPTANCE_LAB.md). Benchmark reviewed; full audit verification retained. Final lab regression is not production acceptance; production stays BLOCKED.
