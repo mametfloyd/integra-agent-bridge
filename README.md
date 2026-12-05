@@ -183,3 +183,7 @@ See docs/PERFORMANCE_LAB.md. Non-root synthetic benchmark only; no security chec
 ### Phase 4D.7a (v0.4.21): restricted lab acceptance
 
 See [restricted lab acceptance](docs/SECURITY_ACCEPTANCE_LAB.md). Benchmark reviewed; full audit verification retained. Final lab regression is not production acceptance; production stays BLOCKED.
+
+## Phase 5a — GitHub read-only planning
+
+See [GitHub review planning](docs/GITHUB_READONLY.md). No remote writes, credentials or dispatch. Production remains BLOCKED.

@@ -2,6 +2,7 @@
 const path = require('node:path');
 const {create,read,list} = require('./jobs.cjs');
 const projects = require('./projects.cjs');
+const github = require('./github-readonly.cjs');
 const tasks = require('./tasks.cjs');
 const workspaces = require('./workspaces.cjs');
 const implementation = require('./implementation.cjs');
@@ -33,6 +34,11 @@ async function main() {
         else if (action === 'review-decide' && args.length === 6 && args[5] === '--approve-review-decision') result = reviews.decide(root,target,value,args[4],true);
         else if (action === 'workspace' && args.length === 3) { result = workspaces.inspect(root,target); if (!result.scopeCheckPassed) process.exitCode=1; }
         else throw Error('Usage: bridge task list | task create PROJECT_ID SPEC_JSON | task status TASK_ID | task approve-plan TASK_ID SHA256 | task prepare TASK_ID SHA256 --approve-lab-worktree | task workspace TASK_ID | task implement TASK_ID SHA256 --approve-lab-implementation | task implementation TASK_ID | task review TASK_ID | task review-decide TASK_ID REVIEW_SHA256 REVIEW_JSON --approve-review-decision');
+    } else if (cmd === 'github') {
+        const [, action, projectId, base, head] = args;
+        if (action === 'inspect' && args.length === 3) result = github.inspect(root,projectId);
+        else if (action === 'review-plan' && args.length === 5) result = github.plan(root,projectId,base,head);
+        else throw Error('Usage: bridge github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA');
     } else if (cmd === 'project') {
         const [, action, projectId, repository] = args;
         if (action === 'list' && args.length === 2) result = projects.list(root);
