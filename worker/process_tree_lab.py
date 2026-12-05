@@ -107,7 +107,9 @@ def run_admitted_fixture(store, job, profile):
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True)
         try:
             _ready(child)
-            deadline = time.monotonic()+0.25
+            # Natural-exit fixtures need a scheduling allowance on a loaded 1-vCPU VM.
+            # The timeout/cancel profiles retain the original short deadline.
+            deadline = time.monotonic()+(2.0 if profile in ('success', 'orphan') else 0.25)
             while not _exit_observed(child.pid) and time.monotonic() < deadline:
                 if profile == 'cancel':
                     break  # fixed synthetic cancellation after readiness

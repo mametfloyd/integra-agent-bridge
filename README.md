@@ -166,3 +166,7 @@ Administrator-approved synthetic systemd lab only. See `docs/CGROUP_LAB.md`.
 No remote dispatch, production execution, Antigravity invocation, or persistent service installation.
 
 Phase 4D.3a: fixed non-root live SSH disconnect lab; see [DISCONNECT_LAB](docs/DISCONNECT_LAB.md). Production remains BLOCKED.
+
+## Phase 4D.4a (0.4.18) — audit capacity and external lab checkpoint
+
+See `docs/AUDIT_CAPACITY_LAB.md`. New admissions reserve remaining revisions; the fixed non-root lab anchors a checkpoint on the Windows controller before completion. Production execution stays disabled.

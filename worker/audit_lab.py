@@ -93,6 +93,13 @@ class AuditLabStore(ProcessLabStore):
             raise StoreError('AUDIT_CAPACITY')
         req, rd = db.execute('SELECT request_id,request_digest FROM admissions WHERE job_id=?', (job_id,)).fetchone()
         s = self._snapshot(db, job_id)
+        # Admission reserves every future revision, under the same BEGIN IMMEDIATE
+        # as the job and event. Existing jobs never compete with new admissions.
+        if s['revision'] == 1:
+            remaining = db.execute(
+                'SELECT COALESCE(SUM(3 - revision), 0) FROM jobs').fetchone()[0]
+            if seq + remaining > MAX_EVENTS:
+                raise StoreError('AUDIT_CAPACITY_RESERVED')
         row = (seq, time.time_ns(), req, job_id, rd, s['state'], s['revision'], s['evidenceDigest'], previous)
         db.execute('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?,?,?,?)', (*row, _digest(row)))
 
