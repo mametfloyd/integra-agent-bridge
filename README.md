@@ -175,3 +175,7 @@ See `docs/AUDIT_CAPACITY_LAB.md`. New admissions reserve remaining revisions; th
 ### Phase 4D.5a (v0.4.19): credential and OS boundary lab
 
 Read-only administrator-approved boundary checks; see docs/BOUNDARY_LAB.md. Production stays BLOCKED.
+
+### Phase 4D.6a (v0.4.20): bounded performance baseline
+
+See docs/PERFORMANCE_LAB.md. Non-root synthetic benchmark only; no security checks removed. Production remains BLOCKED.
