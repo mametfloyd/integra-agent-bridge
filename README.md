@@ -170,3 +170,8 @@ Phase 4D.3a: fixed non-root live SSH disconnect lab; see [DISCONNECT_LAB](docs/D
 ## Phase 4D.4a (0.4.18) — audit capacity and external lab checkpoint
 
 See `docs/AUDIT_CAPACITY_LAB.md`. New admissions reserve remaining revisions; the fixed non-root lab anchors a checkpoint on the Windows controller before completion. Production execution stays disabled.
+
+
+### Phase 4D.5a (v0.4.19): credential and OS boundary lab
+
+Read-only administrator-approved boundary checks; see docs/BOUNDARY_LAB.md. Production stays BLOCKED.
