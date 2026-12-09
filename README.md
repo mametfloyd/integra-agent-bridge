@@ -199,3 +199,6 @@ See [GitHub review evidence](docs/GITHUB_READONLY.md#phase-5c--review-evidence-b
 ## Phase 5d.1 — offline dispatch draft (v0.4.25 candidate)
 
 See [dispatch planning boundary](docs/GITHUB_READONLY.md#phase-5d1--offline-dispatch-draft-v0425-candidate). Prepares a review follow-up envelope, never authorizes or invokes an agent. Production remains BLOCKED.
+
+### Phase 5d.2a (v0.4.26): synthetic approval lab
+Offline Ed25519 verification and exclusive per-envelope receipt marker, using disposable fixtures only. No real operator enrollment or dispatch authorization. See `docs/GITHUB_READONLY.md` and `tests/github-approval-lab.test.cjs`. Production remains BLOCKED.

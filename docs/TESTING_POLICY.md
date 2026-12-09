@@ -17,3 +17,6 @@ Run `node --test tests/github-review-evidence.test.cjs` and `npm test`. Test dig
 ## Phase 5d.1 — offline dispatch draft (v0.4.25 candidate)
 
 Run `node --test tests/github-dispatch-draft.test.cjs` and `npm test`. Verify deterministic evidence binding, exact scope, ordered unresolved criteria, refusal of malformed/all-PASS proposals and stale inputs, byte changes, CLI grammar and absence of authorization/state writes. Actual registered-clone draft and negative tests are separate acceptance steps. No agent invocation or worker changes.
+
+### Phase 5d.2a synthetic approval lab
+Run `node --test --test-concurrency=1 tests/github-approval-lab.test.cjs`, then full regression. Disposable key pair and synthetic repository only; no real private keys, operational approvals, SSH, agent calls or app modifications. Verify signature, pin, exact envelope, time window, malformed input, replay including partial marker and competing processes, linked state and explicit CLI flag. Tests cannot establish Windows ACL isolation, durable rollback protection or real operator identity; production remains blocked.
