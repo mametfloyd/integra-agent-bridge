@@ -13,3 +13,7 @@ Before production use, require negative filesystem and network isolation tests, 
 ## Phase 5c — review evidence binding (v0.4.24 candidate)
 
 Run `node --test tests/github-review-evidence.test.cjs` and `npm test`. Test digest and scope changes, criterion order, incomplete reports, negative authorization fields, stale observations, bounded inputs and CLI argument checks. Fixture tests establish consistency only; an operator-supplied live-clone review and Windows regression are separate acceptance steps. No worker changes or production approval.
+
+## Phase 5d.1 — offline dispatch draft (v0.4.25 candidate)
+
+Run `node --test tests/github-dispatch-draft.test.cjs` and `npm test`. Verify deterministic evidence binding, exact scope, ordered unresolved criteria, refusal of malformed/all-PASS proposals and stale inputs, byte changes, CLI grammar and absence of authorization/state writes. Actual registered-clone draft and negative tests are separate acceptance steps. No agent invocation or worker changes.

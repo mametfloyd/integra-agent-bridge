@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "target": "antigravity",
+  "intent": "review-follow-up",
+  "reviewDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+  "recordDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+  "reviewPaths": ["example.txt"],
+  "focusCriteria": ["Illustrative unresolved criterion; replace with actual ordered criterion"]
+}

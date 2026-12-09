@@ -70,4 +70,4 @@ function check(root,id,observationFile,criteriaFile,reviewFile){
     const record={schemaVersion:1,scope:'github-review-evidence-only',reviewDigest:snap.reviewDigest,reviewInputSha256:input.sha256,report};
     return {...snap,status:'REVIEW_EVIDENCE_MATCHED',record,recordDigest:digest(record)};
 }
-module.exports={snapshot,check};
+module.exports={snapshot,check,readEvidenceInput:read};

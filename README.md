@@ -195,3 +195,7 @@ See [GitHub read-only planning and reconciliation](docs/GITHUB_READONLY.md). Ope
 ## Phase 5c — GitHub review evidence binding (v0.4.24 candidate)
 
 See [GitHub review evidence](docs/GITHUB_READONLY.md#phase-5c--review-evidence-binding-v0424-candidate). Offline digest binding of explicit scope, observation and operator-imported review; no execution or review authorization. Production remains BLOCKED.
+
+## Phase 5d.1 — offline dispatch draft (v0.4.25 candidate)
+
+See [dispatch planning boundary](docs/GITHUB_READONLY.md#phase-5d1--offline-dispatch-draft-v0425-candidate). Prepares a review follow-up envelope, never authorizes or invokes an agent. Production remains BLOCKED.
