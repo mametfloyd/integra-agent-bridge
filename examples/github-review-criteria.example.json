@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "allowedPaths": ["a.txt", "b.txt"],
+  "acceptanceCriteria": ["Review committed changes for unintended behavior", "Confirm relevant tests and explicitly report untested items"]
+}

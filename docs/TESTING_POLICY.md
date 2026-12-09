@@ -9,3 +9,7 @@ Before production use, require negative filesystem and network isolation tests, 
 ## Phase 5b — GitHub observation reconciliation (v0.4.23)
 
 `node --test tests/github-observation.test.cjs` and `npm test` test synthetic local repositories, including diverged base, renames, path mismatches, malformed observations, time limits, and non-correlated workflow runs. Actual connector metadata is separate from local clone validation. Windows and the real registered clone must be tested by the operator; a passing fixture is not a live integration acceptance. Production remains BLOCKED.
+
+## Phase 5c — review evidence binding (v0.4.24 candidate)
+
+Run `node --test tests/github-review-evidence.test.cjs` and `npm test`. Test digest and scope changes, criterion order, incomplete reports, negative authorization fields, stale observations, bounded inputs and CLI argument checks. Fixture tests establish consistency only; an operator-supplied live-clone review and Windows regression are separate acceptance steps. No worker changes or production approval.

@@ -191,3 +191,7 @@ See [GitHub review planning](docs/GITHUB_READONLY.md). No remote writes, credent
 ## Phase 5b — GitHub observation reconciliation (v0.4.23)
 
 See [GitHub read-only planning and reconciliation](docs/GITHUB_READONLY.md). Operator-imported metadata only; exact local commit comparison, path-set and workflow-correlation checks. No remote verification or approval is implied. Production remains BLOCKED.
+
+## Phase 5c — GitHub review evidence binding (v0.4.24 candidate)
+
+See [GitHub review evidence](docs/GITHUB_READONLY.md#phase-5c--review-evidence-binding-v0424-candidate). Offline digest binding of explicit scope, observation and operator-imported review; no execution or review authorization. Production remains BLOCKED.

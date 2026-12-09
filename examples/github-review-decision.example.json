@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "reviewDigest": "REPLACE_WITH_EXACT_REVIEW_DIGEST",
+  "decision": "INCONCLUSIVE",
+  "summary": "Illustrative record only; no actual review performed.",
+  "criteria": [
+    {"criterion": "Review committed changes for unintended behavior", "status": "NOT_TESTED", "note": "Example; source not reviewed."},
+    {"criterion": "Confirm relevant tests and explicitly report untested items", "status": "NOT_TESTED", "note": "Example; tests not verified."}
+  ]
+}

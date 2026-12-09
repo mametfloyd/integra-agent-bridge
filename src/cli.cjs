@@ -4,6 +4,7 @@ const {create,read,list} = require('./jobs.cjs');
 const projects = require('./projects.cjs');
 const github = require('./github-readonly.cjs');
 const observations = require('./github-observation.cjs');
+const githubEvidence = require('./github-review-evidence.cjs');
 const tasks = require('./tasks.cjs');
 const workspaces = require('./workspaces.cjs');
 const implementation = require('./implementation.cjs');
@@ -40,7 +41,9 @@ async function main() {
         if (action === 'inspect' && args.length === 3) result = github.inspect(root,projectId);
         else if (action === 'review-plan' && args.length === 5) result = github.plan(root,projectId,base,head);
         else if (action === 'reconcile' && args.length === 4) result = observations.reconcileFile(root,projectId,base);
-        else throw Error('Usage: bridge github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA | github reconcile PROJECT_ID OBSERVATION_JSON');
+        else if (action === 'review-evidence' && args.length === 5) result = githubEvidence.snapshot(root,projectId,base,head);
+        else if (action === 'review-check' && args.length === 6) result = githubEvidence.check(root,projectId,base,head,args[5]);
+        else throw Error('Usage: bridge github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA | github reconcile PROJECT_ID OBSERVATION_JSON | github review-evidence PROJECT_ID OBSERVATION_JSON CRITERIA_JSON | github review-check PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON');
     } else if (cmd === 'project') {
         const [, action, projectId, repository] = args;
         if (action === 'list' && args.length === 2) result = projects.list(root);

@@ -41,3 +41,14 @@ npm.cmd test
 ```
 
 Use the actual existing project ID from `npm.cmd run bridge -- project list`. No registry re-registration is necessary. Use a fresh, separately supplied PR observation for the live-clone check. Do not modify the timestamp of stale evidence to bypass freshness. Run the reconcile command against the registered clone only when all exact commits are present. No PR creation, merge, push, remote dispatch, Antigravity invocation, credential storage, worker changes or production access is enabled.
+
+## Phase 5c — review evidence binding (v0.4.24 candidate)
+
+```
+npm.cmd run bridge -- github review-evidence PROJECT_ID OBSERVATION_JSON CRITERIA_JSON
+npm.cmd run bridge -- github review-check PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON
+```
+
+Both commands rerun Phase 5b against the registered clone and the exact supplied observation file, including its 24-hour freshness check. The criteria file must explicitly enumerate the entire changed path set, including both paths for renames, and contain 1–25 unique ordered acceptance criteria. See `examples/github-review-criteria.example.json` and `examples/github-review-decision.example.json` (synthetic examples, not evidence). Paths must exactly match the reconciliation output; no permission is granted by this match. The review digest binds the normalized reconciliation output (project, repository, PR, base, merge-base, head, changed paths, workflow metadata and input hash), exact criteria file hash, path set and ordered criteria. Any changed observation or criteria bytes require a new digest and new review. A later unrelated local HEAD does not invalidate a review of the same immutable commit pair; current remote branch tips are not checked.
+
+The second command recomputes the digest, requires the exact digest in the separately supplied review, validates the order and status of every criterion, and returns a report and record digest. `PASS_REPORTED` requires all criteria PASS; `CHANGES_REQUESTED` requires at least one FAIL or PARTIAL; `INCONCLUSIVE` cannot be all PASS. A matching record may report failure or incomplete review. The commands do not inspect file contents, verify the truth of review notes, authenticate the reviewer, authenticate imported JSON or establish remote freshness. Digests are not signatures; local inputs and Git configuration remain trusted prerequisites. JSON is interpreted with Node JSON.parse semantics; do not use duplicate keys. No persistent review state, anti-replay ledger or approval mechanism is provided. No writes, dispatch, merge or deployment. Production stays BLOCKED.
