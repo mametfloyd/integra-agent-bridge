@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "source": "operator-imported-github-connector",
+  "observedAt": "2000-01-01T00:00:00.000Z",
+  "repository": {
+    "fullName": "mametfloyd/lala-integra",
+    "id": "1435381177"
+  },
+  "pullRequest": {
+    "number": 15,
+    "state": "closed",
+    "merged": true,
+    "draft": false,
+    "baseRef": "staging/lala-integra",
+    "headRef": "synthetic-example",
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222",
+    "headRepositoryId": "1435381177",
+    "headRepository": "mametfloyd/lala-integra",
+    "changedFiles": 1
+  },
+  "comparison": {
+    "repository": "mametfloyd/lala-integra",
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222",
+    "mergeBaseSha": "3333333333333333333333333333333333333333",
+    "status": "diverged",
+    "aheadBy": 5,
+    "behindBy": 5,
+    "tooLarge": null,
+    "files": [
+      {
+        "path": "example.txt",
+        "status": "added",
+        "previousPath": null
+      }
+    ]
+  },
+  "workflowRuns": []
+}

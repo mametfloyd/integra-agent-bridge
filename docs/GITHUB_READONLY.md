@@ -12,3 +12,32 @@ npm.cmd run bridge -- github review-plan PROJECT_ID BASE_SHA HEAD_SHA
 The project registry remains execution-disabled. The new module checks the canonical local repository root, reads exactly one raw local origin URL (no includes), accepts only the explicitly scoped GitHub repository, validates full 40-character commit IDs and ancestor relation, and returns at most 100 changed paths from committed trees. It does not read file bodies or working changes. It deliberately does not resolve URL rewrites or establish remote identity: a local origin can be configured to any name, and local refs can be stale or fabricated. `remoteVerified:false` is mandatory. Git protocol access is disabled, lazy fetch and replacement objects are disabled. Local Git and trusted local repository configuration are prerequisites, not a sandbox against malicious local users.
 
 A later connector review must independently verify the repository ID and both full commit SHAs against GitHub, explicitly scope permitted paths, and correlate CI results. A plan does not authorize a job, merge, write, or deployment. No worker, firewall, endpoint, OAuth, or database changes in this phase. Production remains BLOCKED.
+
+## Phase 5b — operator-imported GitHub observation reconciliation (v0.4.23)
+
+```
+npm.cmd run bridge -- github reconcile PROJECT_ID ABSOLUTE_OR_RELATIVE_OBSERVATION_JSON
+```
+
+The connector is operated separately from the local bridge; the operator supplies a normalized JSON observation. The bridge does not receive connector credentials and never contacts GitHub. This command reads the existing registered trusted clone and the bounded JSON file (max 128 KiB). It verifies the fixed repository name and ID, same-repository PR head, full commit IDs, a unique local merge base, local ahead/behind counts, and exact changed path set. A renamed path expands to both old and new names; a copy includes only the changed destination. The comparison must have 1–100 changed file entries, and the expanded path set must not exceed 100. Missing commits or shallow history fail closed; no automatic fetch occurs. No changes are made to local job state, Git refs, source files or the remote repository.
+
+### Input contract (schemaVersion 1)
+
+See `examples/github-observation.example.json` for the structure. It is a deliberately synthetic example, not live proof. Use a fresh connector observation containing:
+
+- `repository`: independently retrieved `fullName` and string `id`.
+- `pullRequest`: `number`, `state`, `merged`, `draft`, `baseRef`, `headRef`, full `baseSha`, `headSha`, `headRepositoryId`, `headRepository`, `changedFiles`.
+- `comparison`: separately retrieved `repository`, `baseSha`, `headSha`, `mergeBaseSha`, `status`, `aheadBy`, `behindBy`, `tooLarge` (false or null if not supplied), and `files` entries (`path`, `status`, `previousPath` or null). Reject unsupported or incomplete comparisons. Do not confuse the PR base tip with the merge base.
+- `workflowRuns`: bounded list of `id`, `headSha`, `event`, `status`, `conclusion`. Unknown head SHA or event must be null; do not fill either from the query arguments. A successful historical run without both fields cannot be correlated. Even correlated runs do not establish required check coverage or security acceptance.
+- `observedAt`: UTC ISO timestamp with milliseconds at observation capture, not the original PR date. Reject observations older than 24 hours or more than 60 seconds in the future; this checks only the supplied time against the controller clock.
+
+`OBSERVATION_MATCHED` means local consistency of the imported metadata and commit/path set, not independent authentication of the JSON. The output hash is a digest of the actual input bytes, not a signature. Branch names and PR lifecycle fields are reported metadata, not proof of current branch tips or PR status. File statuses are used to normalize path sets, not independently verified change types. The command does not check file contents, compare PR diffs line by line, authenticate the operator, establish origin ownership, or prove that an entirely fabricated but internally consistent observation is genuine. Local Git and the local clone are trusted, quiescent prerequisites; JSON file checks do not create an OS sandbox. No permitted-path authorization is granted: that remains a separate review requirement. Output always has `remoteVerified:false`, `observationAuthenticated:false`, `reviewAuthorized:false`, `dispatchAuthorized:false`, `executionPolicy:'disabled'`, `productionGate:'BLOCKED'` and `requiredChecksVerified:false` within workflow evidence.
+
+### Verification
+
+```
+node --test tests/github-observation.test.cjs
+npm.cmd test
+```
+
+Use the actual existing project ID from `npm.cmd run bridge -- project list`. No registry re-registration is necessary. Use a fresh, separately supplied PR observation for the live-clone check. Do not modify the timestamp of stale evidence to bypass freshness. Run the reconcile command against the registered clone only when all exact commits are present. No PR creation, merge, push, remote dispatch, Antigravity invocation, credential storage, worker changes or production access is enabled.

@@ -187,3 +187,7 @@ See [restricted lab acceptance](docs/SECURITY_ACCEPTANCE_LAB.md). Benchmark revi
 ## Phase 5a — GitHub read-only planning
 
 See [GitHub review planning](docs/GITHUB_READONLY.md). No remote writes, credentials or dispatch. Production remains BLOCKED.
+
+## Phase 5b — GitHub observation reconciliation (v0.4.23)
+
+See [GitHub read-only planning and reconciliation](docs/GITHUB_READONLY.md). Operator-imported metadata only; exact local commit comparison, path-set and workflow-correlation checks. No remote verification or approval is implied. Production remains BLOCKED.

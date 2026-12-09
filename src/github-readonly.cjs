@@ -43,4 +43,15 @@ function plan(root,id,base,head){
     if((raw.length&&raw[raw.length-1]!==0)||paths.length>100||paths.some(p=>!p||p.length>512||/[\x00-\x1f\x7f]/.test(p)))throw Error('REVIEW_PATH_SET_UNSUPPORTED');
     return {...metadata(id),baseSha:base,headSha:head,changedPaths:paths,reviewOnly:true,dispatchAuthorized:false};
 }
-module.exports={inspect,plan,originIdentity};
+// Check the actual local common ancestor, not the PR base tip. No fetch or ref updates.
+function comparison(root,id,base,head,mergeBase){
+    exactSha(base);exactSha(head);exactSha(mergeBase);
+    const {repo}=context(root,id);
+    commit(repo,base);commit(repo,head);commit(repo,mergeBase);
+    const bases=git(repo,['merge-base','--all',base,head]).toString().trim().split('\n');
+    if(bases.length!==1||bases[0].trim()!==mergeBase)throw Error('GITHUB_MERGE_BASE_MISMATCH');
+    const counts=git(repo,['rev-list','--left-right','--count',`${base}...${head}`]).toString().trim().split(/\s+/).map(Number);
+    if(counts.length!==2||counts.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('GITHUB_COMPARE_COUNT_INVALID');
+    return {...plan(root,id,mergeBase,head),behindBy:counts[0],aheadBy:counts[1]};
+}
+module.exports={inspect,plan,comparison,originIdentity};
