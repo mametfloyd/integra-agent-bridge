@@ -87,6 +87,23 @@ function reconcile(root,id,o,now=Date.now()){
         mergeBaseSha:c.mergeBaseSha,pathsMatched:true,workflowEvidence:{reported:o.workflowRuns.length,correlated:correlated.length,successfulCorrelated:successful.length,requiredChecksVerified:false},
         reviewAuthorized:false,dispatchAuthorized:false,productionGate:'BLOCKED'};
 }
+// Parse syntax first. Walk only complete string tokens and object delimiters.
+// Decode each property name to catch aliases written with JSON escapes.
+function uniqueJson(text){
+    const value=JSON.parse(text),stack=[];
+    for(const m of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/g)){
+        const token=m[0];
+        if(token==='{'){stack.push(new Set());continue;}
+        if(token==='}'){stack.pop();continue;}
+        let i=m.index+token.length;
+        while(i<text.length&&/\s/.test(text[i]))i++;
+        if(text[i]!==':')continue;
+        const name=JSON.parse(token),keys=stack.at(-1);
+        if(keys.has(name))throw Error('DUPLICATE_KEY');
+        keys.add(name);
+    }
+    return value;
+}
 function readSafeJson(file,prefix){
     const invalid=()=>fail(prefix+'_FILE_INVALID');
     const stat={bigint:true};
@@ -110,7 +127,7 @@ function readSafeJson(file,prefix){
         bytes=buffer.subarray(0,total);
     }catch{invalid();}finally{if(fd!==undefined)fs.closeSync(fd);}
     try{
-        const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        const value=uniqueJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
         return {value,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
     }catch{fail(prefix+'_JSON_INVALID');}
 }

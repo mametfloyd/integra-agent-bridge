@@ -114,6 +114,16 @@ function location(root){
     }
     return {dir,trust,check};
 }
+function trustAccess(root,loc){
+    loc.check();
+    let stat;
+    try{stat=fs.lstatSync(loc.trust,{bigint:true});}catch{fail('TRUST_FILE_INVALID');}
+    if(!stat.isFile()||stat.nlink!==1n||!stat.ino)fail('TRUST_FILE_INVALID');
+    if(!win&&(stat.uid!==BigInt(process.getuid())||(stat.mode&0o022n)))fail('TRUST_PERMISSIONS');
+    windowsAccess([root,loc.dir,loc.trust]);
+    loc.check();
+    return stat.dev+'-'+stat.ino;
+}
 function init(root,pin,keyFile){
     key(pin,keyFile);
     const rootId=directory(root);
@@ -129,7 +139,8 @@ function init(root,pin,keyFile){
         windowsAccess([root,dir]);
         loc.check();
         exclusive(loc.trust,trust);
-        loc.check();
+        trustAccess(root,loc);
+        if(readEvidenceInput(loc.trust).sha256!==sha(JSON.stringify(trust)+'\n'))fail('TRUST_CHANGED');
         syncDir(dir);syncDir(root);
     }catch(e){
         if(e.message?.startsWith('APPROVAL_LAB_'))throw e;
@@ -139,7 +150,8 @@ function init(root,pin,keyFile){
     return {...flags(),status:'APPROVAL_LAB_INITIALIZED',ledgerId,operatorKeySha256:pin};
 }
 function consume(root,id,observation,criteria,review,proposal,approval,keyFile,pin){
-    const k=key(pin,keyFile),loc=location(root);
+    const loc=location(root),trustId=trustAccess(root,loc);
+    const k=key(pin,keyFile);
     const original=readEvidenceInput(loc.trust),trust=original.value;
     if(trust?.schemaVersion!==2||trust.scope!==scope||trust.operatorKeySha256!==pin)fail('TRUST_MISMATCH');
     shape(trust,'ledgerId operatorKeySha256 schemaVersion scope');
@@ -147,8 +159,7 @@ function consume(root,id,observation,criteria,review,proposal,approval,keyFile,p
     const env=draft(root,id,observation,criteria,review,proposal);
     const a=readEvidenceInput(approval);
     const {start,end,signed}=verify(a.value,env,pin,k,ledgerId);
-    windowsAccess([root,loc.dir,loc.trust]);
-    loc.check();
+    if(trustAccess(root,loc)!==trustId)fail('TRUST_CHANGED');
     if(readEvidenceInput(loc.trust).sha256!==original.sha256)fail('TRUST_CHANGED');
     const now=Date.now();
     if(!Number.isSafeInteger(now)||start>now||end<=now)fail('TIME_WINDOW_INVALID');
@@ -169,6 +180,7 @@ function consume(root,id,observation,criteria,review,proposal,approval,keyFile,p
         if(fd!==undefined)fs.fsyncSync(fd);else syncDir(loc.dir);
         loc.check();
     }catch(e){
+        if(e.message?.startsWith('APPROVAL_LAB_'))throw e;
         if(e.code==='EEXIST')fail('REPLAY_REJECTED');
         fail('STATE_WRITE_FAILED');
     }finally{if(fd!==undefined)fs.closeSync(fd);}

@@ -186,3 +186,86 @@ test('file symlinks on POSIX cannot substitute inputs',{skip:process.platform===
         fs.unlinkSync(file);fs.renameSync(file+'.real',file);
     }
 });
+test('temporary identity drift during receipt creation preserves STATE_CHANGED',t=>{
+    const f=approval(t);f.init();
+    const dir=path.join(f.root,'approval-lab'),open=fs.openSync,stat=fs.lstatSync;
+    let written=false;
+    t.mock.method(fs,'openSync',function(file,...args){
+        const fd=open.call(fs,file,...args);
+        if(String(file).endsWith('.used.json'))written=true;
+        return fd;
+    });
+    t.mock.method(fs,'lstatSync',function(file,...args){
+        const result=stat.call(fs,file,...args);
+        if(written&&file===dir)result.ino+=1n;
+        return result;
+    });
+    assert.throws(f.run,/APPROVAL_LAB_STATE_CHANGED/);
+    assert.equal(written,true);
+    t.mock.restoreAll();
+    assert.throws(f.run,/REPLAY_REJECTED/);
+});
+test('failed trust write cannot create usable or reinitializable state',t=>{
+    const f=approval(t),write=fs.writeFileSync;
+    t.mock.method(fs,'writeFileSync',function(file,...args){
+        if(typeof file==='number'&&String(args[0]).includes('ledgerId'))throw Object.assign(Error(),{code:'EIO'});
+        return write.call(fs,file,...args);
+    });
+    assert.throws(f.init,/STATE_INIT_EIO/);
+    t.mock.restoreAll();
+    assert.throws(f.init,/STATE_INIT_REFUSED/);
+    assert.throws(f.run,/FILE_INVALID/);
+});
+test('duplicate and escaped JSON names rejected within each object',t=>{
+    const f=approval(t);f.init();
+    const trust=path.join(f.root,'approval-lab','trust.json');
+    const raw=fs.readFileSync(trust,'utf8');
+    fs.writeFileSync(trust,'{"ledger\\u0049d":"duplicate",'+raw.slice(1));
+    assert.throws(f.run,/JSON_INVALID/);
+    fs.writeFileSync(f.file,'[{"a":1,"a":2}]');
+    assert.throws(()=>e.readEvidenceInput(f.file),/JSON_INVALID/);
+    f.write(f.file,[{a:'{ "x":1 }'},{a:'second'}]);
+    assert.equal(e.readEvidenceInput(f.file).value.length,2);
+});
+test('trust access refused before draft or approval reads',t=>{
+    const f=approval(t);f.init();
+    const trust=path.join(f.root,'approval-lab','trust.json');
+    fs.unlinkSync(f.proposal);
+    if(process.platform==='win32'){
+        const cp=require('node:child_process'),original=cp.execFileSync;
+        const mod=require.resolve('../src/github-approval-lab.cjs'),cached=require.cache[mod];
+        try{
+            t.mock.method(cp,'execFileSync',function(binary,...args){
+                if(/powershell\.exe$/i.test(binary))throw Object.assign(Error(),{status:5});
+                return original(binary,...args);
+            });
+            delete require.cache[mod];
+            const isolated=require(mod);
+            assert.throws(()=>isolated.consume(f.root,'lab',f.obs,f.spec,f.review,f.proposal,f.file,f.pub,f.pin),/ACL_WRITE_GRANT_N3/);
+        }finally{require.cache[mod]=cached;t.mock.restoreAll();}
+    }else{
+        fs.chmodSync(trust,0o620);
+        assert.throws(f.run,/TRUST_PERMISSIONS/);
+    }
+});
+test('Linux pins receipt directory, other platforms use checked local path',t=>{
+    const f=approval(t);f.init();
+    const open=fs.openSync;let marker;
+    t.mock.method(fs,'openSync',function(file,...args){
+        if(String(file).endsWith('.used.json'))marker=file;
+        return open.call(fs,file,...args);
+    });
+    f.run();
+    if(process.platform==='linux')assert.match(marker,/^\/proc\/self\/fd\/\d+\//);
+    else assert.equal(path.dirname(marker),path.join(f.root,'approval-lab'));
+});
+test('competing initializations publish just one trust identity',async t=>{
+    const f=approval(t);
+    const runner="try{console.log(require(process.argv[1]).init(...process.argv.slice(2)).ledgerId)}catch(e){console.log(e.message)}";
+    const run=()=>new Promise((resolve,reject)=>require('node:child_process').execFile(process.execPath,
+        ['-e',runner,require.resolve('../src/github-approval-lab.cjs'),f.root,f.pin,f.pub],
+        {timeout:90000},(err,out)=>err?reject(err):resolve(out.trim())));
+    const both=await Promise.all([run(),run()]);
+    const trust=e.readEvidenceInput(path.join(f.root,'approval-lab','trust.json')).value;
+    assert.deepEqual(both.sort(),[trust.ledgerId,'APPROVAL_LAB_STATE_INIT_REFUSED'].sort());
+});
