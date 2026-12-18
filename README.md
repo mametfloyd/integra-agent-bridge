@@ -202,3 +202,8 @@ See [dispatch planning boundary](docs/GITHUB_READONLY.md#phase-5d1--offline-disp
 
 ### Phase 5d.2a (v0.4.26): synthetic approval lab
 Offline Ed25519 verification and exclusive per-envelope receipt marker, using disposable fixtures only. No real operator enrollment or dispatch authorization. See `docs/GITHUB_READONLY.md` and `tests/github-approval-lab.test.cjs`. Production remains BLOCKED.
+
+
+## Phase 5d.2b (v0.4.27 candidate)
+
+See docs/GITHUB_READONLY.md for the incompatible v2 synthetic ledger format and fixed worker probe. Use a new disposable root. No upgrade of active state, live dispatch or production access.

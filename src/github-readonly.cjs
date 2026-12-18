@@ -13,7 +13,7 @@ function originIdentity(value) {
 function git(repo,args) {
     const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^GIT_/i.test(k)));
     Object.assign(env,{GIT_TERMINAL_PROMPT:'0',GIT_NO_LAZY_FETCH:'1',GIT_NO_REPLACE_OBJECTS:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_ALLOW_PROTOCOL:''});
-    const r=spawnSync('git',['--no-optional-locks','--no-replace-objects','-c','protocol.allow=never','-C',repo,...args],{env,timeout:10000,maxBuffer:65536,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    const r=spawnSync('git',['--no-optional-locks','--no-replace-objects','-c','protocol.allow=never','-c','core.fsmonitor=false','-C',repo,...args],{env,timeout:10000,maxBuffer:256*1024,windowsHide:true,stdio:['ignore','pipe','pipe']});
     if(r.error||r.status!==0||r.signal)throw Error('GITHUB_LOCAL_GIT_CHECK_FAILED');
     return r.stdout;
 }
@@ -35,7 +35,11 @@ function metadata(id){return {schemaVersion:1,projectId:id,repository:REPOSITORY
 function inspect(root,id){const {repo}=context(root,id);const head=commit(repo,git(repo,['rev-parse','--verify','HEAD']).toString().trim());return {...metadata(id),head};}
 function plan(root,id,base,head){
     exactSha(base);exactSha(head);if(base===head)throw Error('DISTINCT_COMMITS_REQUIRED');
-    const {repo}=context(root,id);commit(repo,base);commit(repo,head);
+    return localPlan(context(root,id),base,head);
+}
+function localPlan({repo,id},base,head){
+    if(base===head)throw Error('DISTINCT_COMMITS_REQUIRED');
+    commit(repo,base);commit(repo,head);
     git(repo,['merge-base','--is-ancestor',base,head]);
     const raw=git(repo,['diff','--name-only','-z','--no-ext-diff','--no-textconv','--no-renames','--ignore-submodules=none',base,head,'--']);
     const decoded=new TextDecoder('utf-8',{fatal:true}).decode(raw);
@@ -52,6 +56,6 @@ function comparison(root,id,base,head,mergeBase){
     if(bases.length!==1||bases[0].trim()!==mergeBase)throw Error('GITHUB_MERGE_BASE_MISMATCH');
     const counts=git(repo,['rev-list','--left-right','--count',`${base}...${head}`]).toString().trim().split(/\s+/).map(Number);
     if(counts.length!==2||counts.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('GITHUB_COMPARE_COUNT_INVALID');
-    return {...plan(root,id,mergeBase,head),behindBy:counts[0],aheadBy:counts[1]};
+    return {...localPlan({repo,id},mergeBase,head),behindBy:counts[0],aheadBy:counts[1]};
 }
 module.exports={inspect,plan,comparison,originIdentity};

@@ -19,7 +19,7 @@ function timestamp(v,now){
     if(typeof v!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v))fail('OBSERVATION_TIMESTAMP_INVALID');
     const ms=Date.parse(v);
     if(!Number.isFinite(ms)||new Date(ms).toISOString()!==v||!Number.isFinite(now))fail('OBSERVATION_TIMESTAMP_INVALID');
-    if(ms>now+60000)fail('OBSERVATION_FUTURE');
+    if(ms>now)fail('OBSERVATION_FUTURE');
     if(now-ms>MAX_AGE_MS)fail('OBSERVATION_STALE');
 }
 function validate(o,now){
@@ -87,22 +87,35 @@ function reconcile(root,id,o,now=Date.now()){
         mergeBaseSha:c.mergeBaseSha,pathsMatched:true,workflowEvidence:{reported:o.workflowRuns.length,correlated:correlated.length,successfulCorrelated:successful.length,requiredChecksVerified:false},
         reviewAuthorized:false,dispatchAuthorized:false,productionGate:'BLOCKED'};
 }
-function reconcileFile(root,id,file){
+function readSafeJson(file,prefix){
+    const invalid=()=>fail(prefix+'_FILE_INVALID');
+    const stat={bigint:true};
+    const same=(a,b)=>a.dev===b.dev && a.ino===b.ino && a.ino!==0n &&
+        a.size===b.size && a.mtimeNs===b.mtimeNs && a.ctimeNs===b.ctimeNs &&
+        b.isFile() && b.nlink===1n;
     let bytes,fd;
     try{
-        const before=fs.lstatSync(file);
-        if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||before.size<1||before.size>MAX_BYTES)fail('OBSERVATION_FILE_INVALID');
+        const before=fs.lstatSync(file,stat);
+        if(!before.isFile()||before.nlink!==1n||before.size<1n||before.size>BigInt(MAX_BYTES))invalid();
         fd=fs.openSync(file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
-        const s=fs.fstatSync(fd);
-        if(!s.isFile()||s.nlink!==1||s.dev!==before.dev||s.ino!==before.ino||s.size!==before.size)fail('OBSERVATION_FILE_INVALID');
-        const buffer=Buffer.alloc(MAX_BYTES+1);let total=0;
-        while(total<buffer.length){const n=fs.readSync(fd,buffer,total,buffer.length-total,null);if(!n)break;total+=n;}
-        const after=fs.fstatSync(fd);
-        if(total!==s.size||after.size!==s.size||after.mtimeMs!==s.mtimeMs||after.ctimeMs!==s.ctimeMs)fail('OBSERVATION_FILE_INVALID');
+        if(!same(before,fs.fstatSync(fd,stat)))invalid();
+        const buffer=Buffer.alloc(Number(before.size)+1);
+        let total=0;
+        while(total<buffer.length){
+            const n=fs.readSync(fd,buffer,total,buffer.length-total,null);
+            if(!n)break;
+            total+=n;
+        }
+        if(total!==Number(before.size)||!same(before,fs.fstatSync(fd,stat))||!same(before,fs.lstatSync(file,stat)))invalid();
         bytes=buffer.subarray(0,total);
-    }catch{fail('OBSERVATION_FILE_INVALID');}finally{if(fd!==undefined)fs.closeSync(fd);}
-    let o;
-    try{o=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('OBSERVATION_JSON_INVALID');}
-    return {...reconcile(root,id,o),observationSha256:crypto.createHash('sha256').update(bytes).digest('hex')};
+    }catch{invalid();}finally{if(fd!==undefined)fs.closeSync(fd);}
+    try{
+        const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        return {value,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
+    }catch{fail(prefix+'_JSON_INVALID');}
 }
-module.exports={reconcile,reconcileFile};
+function reconcileFile(root,id,file){
+    const data=readSafeJson(file,'OBSERVATION');
+    return {...reconcile(root,id,data.value),observationSha256:data.sha256};
+}
+module.exports={reconcile,reconcileFile,readSafeJson};
