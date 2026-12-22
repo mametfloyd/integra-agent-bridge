@@ -18,10 +18,17 @@ function processes(dir){
     check(process.platform==='win32'&&path.isAbsolute(system));
     const script=`
 $ErrorActionPreference='Stop'
+[Console]::WriteLine('START')
+$ProgressPreference='SilentlyContinue'
+Import-Module CimCmdlets
+[Console]::WriteLine('CIM')
 $me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $admin=([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $dir=$env:INTEGRA_PROBE_DIR.Replace('/','\\').TrimEnd('\\')+'\\'
-$nodes=@(Get-CimInstance Win32_Process -Filter "Name='node.exe' AND CommandLine LIKE '%integra-phasea-053.cjs%' OR Name='node.exe' AND CommandLine LIKE '%server.mjs%'")
+$nodes=@(Get-Process -Name node -ErrorAction SilentlyContinue | ForEach-Object {
+  Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId='+$_.Id) -OperationTimeoutSec 5
+})
+[Console]::WriteLine('NODES')
 function MatchEntry($p,$name){
   $pattern='^\\s*(?:"[^"]+"|[^\\s]+)\\s+"?'+[regex]::Escape($dir+$name)+'"?(?:\\s|$)'
   ([string]$p.CommandLine).Replace('/','\\') -match $pattern
@@ -32,6 +39,7 @@ $state='NOT_CONFIRMED'
 if($proxies.Count -eq 1){
   $pair=@($servers|Where-Object {$_.ParentProcessId -eq $proxies[0].ProcessId})
   if($pair.Count -eq 1){
+    [Console]::WriteLine('PAIR')
     $a=Invoke-CimMethod -InputObject $proxies[0] -MethodName GetOwnerSid
     $b=Invoke-CimMethod -InputObject $pair[0] -MethodName GetOwnerSid
     if($a.ReturnValue -eq 0 -and $b.ReturnValue -eq 0 -and $a.Sid -eq $me -and $b.Sid -eq $me){
@@ -41,10 +49,20 @@ if($proxies.Count -eq 1){
 }
 [Console]::Write($state+'|'+$admin)
 `;
-    const value=execFileSync(path.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe'),
-        ['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',timeout:25000,windowsHide:true,
-        stdio:['ignore','pipe','ignore'],env:{SystemRoot:system,windir:system,
-        PATH:path.join(system,'System32'),INTEGRA_PROBE_DIR:dir,TEMP:os.tmpdir(),TMP:os.tmpdir()}}).trim();
+    const shellEnv={SystemRoot:system,windir:system,PATH:path.join(system,'System32'),
+        INTEGRA_PROBE_DIR:dir,TEMP:os.tmpdir(),TMP:os.tmpdir(),
+        PSModulePath:path.join(system,'System32','WindowsPowerShell','v1.0','Modules')};
+    for(const key of ['USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','ProgramFiles','SystemDrive','ComSpec'])
+        if(process.env[key])shellEnv[key]=process.env[key];
+    let value;
+    try{
+    value=execFileSync(path.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+        ['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',timeout:45000,windowsHide:true,
+        stdio:['ignore','pipe','pipe'],env:shellEnv}).trim().split(/\r?\n/).pop();
+    }catch(e){
+        const stage=String(e.stdout||'').split(/\r?\n/).filter(x=>['START','CIM','NODES','PAIR'].includes(x)).pop();
+        throw Error('QUERY_'+(stage||'INIT')+(e.code==='ETIMEDOUT'?'_TIMEOUT':'_FAILED'));
+    }
     check(/^(CURRENT_USER_PAIR|NOT_CONFIRMED)\|(True|False)$/.test(value));
     const [identity,elevated]=value.split('|');
     return {identity,elevated:elevated==='True'};
@@ -79,7 +97,7 @@ function main(){
         backup(home,bytes);
         out.backup='PROXY_ONLY_VERIFIED';
         out.status='TARGET_INVENTORY_OK';
-    }catch{process.exitCode=1;}
+    }catch(e){if(/^QUERY_[A-Z_]+$/.test(e.message))out.status=e.message;process.exitCode=1;}
     console.log(JSON.stringify(out));
 }
 if(require.main===module)main();

@@ -12,6 +12,7 @@ async function test(){
         assert.throws(()=>backup(dir,Buffer.from('wrong')));
         assert.deepEqual(fs.readdirSync(dir),[]);
         assert.equal(processes(dir).identity,'NOT_CONFIRMED');
+        console.log('ABSENT_CONFIRMED');
         const proxy=path.join(dir,'integra-phasea-053.cjs');
         fs.writeFileSync(proxy,`
             const child=require('node:child_process').spawn(process.execPath,
@@ -34,4 +35,4 @@ async function test(){
         fs.rmSync(dir,{recursive:true,force:true});
     }
 }
-test().catch(e=>{console.error(e.code||e.name);process.exitCode=1;});
+test().catch(e=>{console.error(e.code||e.message);process.exitCode=1;});
