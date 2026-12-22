@@ -419,3 +419,14 @@ test('brief never emits raw or partial text for unsupported reviews',t=>{
         assert.equal(JSON.stringify(r).includes('private'),false);
     }
 });
+test('Markdown index shows only matching locations and severity, never the prose',t=>{
+    const heading='1. **`'+source+':10-12`, `21` — Medium — private heading**';
+    for(const line of [heading,heading.replace(source,'src/wrong.cjs'),heading.replace('10-12','12-10'),heading.replace('Medium','Other')]){
+        const f=compact(t,'### Findings\n'+line+'\n'+'private'.repeat(800));
+        f.send('ci-record',f.result);
+        const r=f.read();
+        assert.equal(r.action,'MANUAL_REVIEW');
+        assert.equal(JSON.stringify(r).includes('private'),false);
+        assert.deepEqual(r.untrustedIndex,line===heading?[{severity:'Medium',ranges:['10-12','21']}]:undefined);
+    }
+});

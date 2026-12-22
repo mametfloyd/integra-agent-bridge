@@ -122,3 +122,8 @@ The complete review must fit 4096 UTF-8 bytes for compact processing. Unsupporte
 text returns MANUAL_REVIEW without excerpts. NOT_VERIFIED means missing or mismatched
 evidence. Inspect locally when needed. reviewBytes measures raw UTF-8 length,
 not token consumption, billing or remaining plan capacity.
+
+For a recognized Markdown Findings section, MANUAL_REVIEW can include an
+untrustedIndex of up to eight numbered headings for the bound path. Only severity
+and line ranges are extracted. No titles or body text are emitted. This is a
+navigation aid and may omit findings. Never infer safety from it or a missing index.

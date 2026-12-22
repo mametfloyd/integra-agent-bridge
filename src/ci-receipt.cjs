@@ -241,6 +241,24 @@ async function collectFrom(dir,key,base,head,read,wait=require('node:timers/prom
         }
     } catch { return stop('CONFLICT'); }
 }
+// Index only full numbered headings. Never infer absence of other findings.
+function findingIndex(text,source){
+    const lines=text.split(/\r?\n/);
+    const at=lines.indexOf('### Findings');
+    if(at<0||!scope.has(source)) return {};
+    const index=[];
+    for(const line of lines.slice(at+1)){
+        if(line.startsWith('#')) break;
+        if(!/^\d+\./.test(line)) continue;
+        if(line.length>400||index.length>=8) return {};
+        const m=/^(\d+)\. \*\*`(src\/[a-z-]+\.cjs):([1-9]\d{0,5}(?:-[1-9]\d{0,5})?)`((?:, `[1-9]\d{0,5}(?:-[1-9]\d{0,5})?`){0,5}) — (Critical|High|Medium|Low|Info) — .+\*\*$/.exec(line);
+        if(!m||m[1]!==String(index.length+1)||m[2]!==source) return {};
+        const ranges=[m[3],...m[4].split(', ').slice(1).map(v=>v.slice(1,-1))];
+        if(ranges.some(v=>{const [a,b=a]=v.split('-');return Number(a)>Number(b)})) return {};
+        index.push({severity:m[5],ranges});
+    }
+    return index.length?{source,untrustedIndex:index}:{};
+}
 // Explicit opt-in only. Never print model text during polling or recording.
 function brief(dir,key,base,head,file){
     const stop=action=>({action,...safety,testsExecuted:false});
@@ -250,7 +268,7 @@ function brief(dir,key,base,head,file){
         if(state.action!=='VERIFIED') return stop('NOT_VERIFIED');
         const bytes=Buffer.byteLength(job.result);
         const metadata={...state,reviewBytes:bytes};
-        const fallback={...metadata,action:'MANUAL_REVIEW'};
+        const fallback={...metadata,action:'MANUAL_REVIEW',...findingIndex(job.result,job.paths[0])};
         if(bytes>4096) return fallback;
         let fields;
         try { fields=JSON.parse(job.result); } catch { return fallback; }
