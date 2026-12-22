@@ -87,6 +87,8 @@ jobs:
           package-manager-cache: false
       - name: Rebuild pinned releases and rehearse CLI rollback
         run: python3 -I -B ci/stage-rc18.py
+      - name: Test fixed local controls and reject untrusted proxy backups
+        run: node ci/test-local-check.cjs
       - name: Check target identification on a temporary process pair
         if: runner.os == 'Windows'
         run: node ci/test-target.cjs
