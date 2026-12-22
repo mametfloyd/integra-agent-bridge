@@ -269,3 +269,78 @@ test('competing initializations publish just one trust identity',async t=>{
     const trust=e.readEvidenceInput(path.join(f.root,'approval-lab','trust.json')).value;
     assert.deepEqual(both.sort(),[trust.ledgerId,'APPROVAL_LAB_STATE_INIT_REFUSED'].sort());
 });
+
+// Phase 5E.5 diagnostics are observations, never dispatch authority.
+const evidence5E5 = Object.freeze({
+    combinedProbe:'LAB_PROTOCOL_CONFIRMED', replyVerified:true, jobMember:true,
+    containerPolicy:'ZERO_CAPS_NO_EXEMPTION', portObservation:'THREE_TIMEOUTS'
+});
+test('5E.5 diagnostic fields cannot extend a review', t => {
+    const f=setup(t);
+    f.write(f.review,{...f.d,...evidence5E5});
+    assert.throws(f.check,/REVIEW_EVIDENCE_SCHEMA_INVALID/);
+});
+test('5E.5 diagnostic fields cannot extend a proposal', t => {
+    const f=prepare(t);
+    Object.assign(f.p,evidence5E5);
+    f.save();
+    assert.throws(f.run,/DISPATCH_DRAFT_SCHEMA_INVALID/);
+});
+test('5E.5 diagnostic claim in signed lab approval never consumes a receipt', t => {
+    const f=approval(t);
+    f.init();
+    Object.assign(f.a,evidence5E5);
+    f.save();
+    assert.throws(f.run,/SCHEMA_INVALID/);
+    assert.deepEqual(fs.readdirSync(path.join(f.root,'approval-lab')),['trust.json']);
+});
+test('5E.5 success text cannot grant authority via a valid report', t => {
+    const f=setup(t);
+    f.d.summary=JSON.stringify(evidence5E5);
+    f.write(f.review,f.d);
+    const c=f.check();
+    const file=path.join(f.dir,'proposal.json');
+    f.write(file,{schemaVersion:1,target:'antigravity',intent:'review-follow-up',
+        reviewDigest:c.reviewDigest,recordDigest:c.recordDigest,
+        reviewPaths:f.c.allowedPaths,focusCriteria:f.c.acceptanceCriteria});
+    const draft=dispatch.draft(f.root,'lab',f.obs,f.spec,f.review,file);
+    for (const r of [c,draft]) {
+        assert.equal(r.dispatchAuthorized,false);
+        assert.equal(r.reviewAuthorized,false);
+        assert.equal(r.executionPolicy,'disabled');
+        assert.equal(r.productionGate,'BLOCKED');
+    }
+    assert.equal(draft.agentInvoked,false);
+});
+
+test('joined approval keys are rejected before digest checks', t=>{
+    const f=approval(t);
+    f.init();
+    const a={...f.a,'envelopeDigest expiresAt':'invalid'};
+    delete a.envelopeDigest;
+    delete a.expiresAt;
+    f.write(f.file,a);
+    assert.throws(f.run,/^Error: APPROVAL_LAB_SCHEMA_INVALID$/);
+    assert.deepEqual(fs.readdirSync(path.join(f.root,'approval-lab')),['trust.json']);
+});
+
+test('lab rejects re-signed diagnostic networkVerdict field and leaves only trust.json',t=>{
+    const f=approval(t);
+    f.init();
+    f.a.networkVerdict='WFP_CONNECTION_BLOCK_OBSERVED';
+    f.save();
+    const signed=JSON.parse(fs.readFileSync(f.file,'utf8'));
+    assert.equal(signed.networkVerdict,'WFP_CONNECTION_BLOCK_OBSERVED');
+    const {signature,...payload}=signed;
+    assert.equal(
+        crypto.verify(
+            null,
+            Buffer.from('integra-dispatch-approval-lab-v2\n'+JSON.stringify(payload)),
+            f.keys.publicKey,
+            Buffer.from(signature,'base64')
+        ),
+        true
+    );
+    assert.throws(f.run,/SCHEMA_INVALID/);
+    assert.deepEqual(fs.readdirSync(path.join(f.root,'approval-lab')),['trust.json']);
+});

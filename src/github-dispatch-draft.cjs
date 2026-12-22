@@ -7,7 +7,9 @@ const digest = v => crypto.createHash('sha256').update(JSON.stringify(v)).digest
 function fail(code){throw Error(code);}
 function validateProposal(p,c){
     const keys='focusCriteria intent recordDigest reviewDigest reviewPaths schemaVersion target';
-    if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(' ')!==keys)fail('DISPATCH_DRAFT_SCHEMA_INVALID');
+    if(!p||typeof p!=='object'||Array.isArray(p))fail('DISPATCH_DRAFT_SCHEMA_INVALID');
+    const expected=keys.split(' '),own=Object.keys(p);
+    if(own.length!==expected.length||expected.some(k=>!Object.hasOwn(p,k)||!own.includes(k)))fail('DISPATCH_DRAFT_SCHEMA_INVALID');
     if(p.schemaVersion!==1||p.target!=='antigravity'||p.intent!=='review-follow-up')fail('DISPATCH_DRAFT_PROFILE_NOT_ALLOWED');
     for(const k of ['reviewDigest','recordDigest'])if(typeof p[k]!=='string'||!HASH.test(p[k])||p[k]!==c[k])fail('DISPATCH_DRAFT_DIGEST_MISMATCH');
     const paths=c.evidence.allowedPaths;

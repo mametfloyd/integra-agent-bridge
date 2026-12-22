@@ -68,3 +68,12 @@ test('all PASS cannot create unresolved follow-up',t=>{const f=prepare(t);f.d.de
 test('only unresolved criteria are included',t=>{const f=prepare(t);f.d.criteria[0].status='PASS';f.write(f.review,f.d);f.p.recordDigest=f.check().recordDigest;f.p.focusCriteria=[f.c.acceptanceCriteria[1]];f.save();assert.equal(f.run().envelope.focus.length,1);});
 test('proposal byte change alters envelope digest not record digest',t=>{const f=prepare(t),a=f.run();fs.appendFileSync(f.proposal,'\n');const b=f.run();assert.notEqual(a.envelopeDigest,b.envelopeDigest);assert.equal(a.envelope.recordDigest,b.envelope.recordDigest);});
 test('CLI rejects extra args and never invokes agent',t=>{const f=prepare(t),app=path.join(f.dir,'app');fs.mkdirSync(app);fs.cpSync(path.resolve(__dirname,'../src'),path.join(app,'src'),{recursive:true});p.register(path.join(app,'.local'),'lab',f.repo);const cli=path.join(app,'src','cli.cjs'),args=['github','dispatch-draft','lab',f.obs,f.spec,f.review,f.proposal];const call=(...a)=>execFileSync(process.execPath,[cli,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe']});const r=JSON.parse(call(...args));assert.equal(r.status,'DISPATCH_DRAFT_READY');assert.equal(r.agentInvoked,false);assert.throws(()=>call(...args,'--approve'),/Usage:/);assert.deepEqual(fs.readdirSync(path.join(app,'.local')),['projects']);});
+
+test('phaseA rejects combined proposal fields during schema check', t=>{
+    const f=prepare(t);
+    delete f.p.intent;
+    delete f.p.focusCriteria;
+    f.p['focusCriteria intent']='invalid';
+    f.save();
+    assert.throws(f.run,/^Error: DISPATCH_DRAFT_SCHEMA_INVALID$/);
+});
