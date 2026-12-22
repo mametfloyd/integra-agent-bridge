@@ -220,3 +220,75 @@ test('damaged ledger never permits recovery as if a record were missing',t=>{
     fs.unlinkSync(binding);
     assert.equal(inspect(),'CONFLICT');
 });
+
+function inbox(t){
+    const f=linked(t);
+    const file=path.join(path.dirname(f.dir),'snapshot.json');
+    const put=value=>fs.writeFileSync(file,JSON.stringify(value));
+    const args=[f.ticket.key,f.ticket.base,f.ticket.head,file];
+    const run=wait=>require('../src/ci-receipt.cjs').collect(f.dir,...args,wait);
+    return {...f,file,args,put,run};
+}
+test('collector waits for publication, records one strict result and survives restart',async t=>{
+    const {job,result,send,run,put,dir}=inbox(t);
+    send('ci-bind',job);
+    const {result:unused,...done}=result;
+    const sequence=[job,done,result];
+    const first=await run(()=>put(sequence.shift()));
+    assert.equal(first.action,'VERIFIED');
+    assert.equal(first.checks,4);
+    assert.equal(first.testsExecuted,false);
+    assert.equal(first.dispatchAuthorized,false);
+    assert.equal(first.production,'BLOCKED');
+    const second=await run();
+    assert.equal(second.reviewSha256,first.reviewSha256);
+    assert.equal(second.checks,1);
+    assert.equal(fs.readdirSync(dir).length,3);
+    put({...result,result:'changed'});
+    assert.equal((await run()).action,'CONFLICT');
+});
+test('collector has a fixed polling budget and never retries a submission',async t=>{
+    const {job,send,put,run,dir}=inbox(t);
+    let waits=0;
+    const wait=()=>{waits++};
+    assert.equal((await run(wait)).action,'MANUAL_RECONCILE');
+    assert.equal(waits,0);
+    send('ci-bind',job);
+    put(job);
+    const r=await run(wait);
+    assert.equal(r.action,'WAIT_EXHAUSTED');
+    assert.equal(r.checks,30);
+    assert.equal(waits,29);
+    assert.equal(r.retryAuthorized,false);
+    assert.equal(fs.readdirSync(dir).length,2);
+});
+test('collector stops on invalid data, cancellation, stale revision or identity drift',async t=>{
+    const {job,result,send,put,file,run,dir,args}=inbox(t);
+    send('ci-bind',job);
+    for(const patch of [{testsExecuted:true},{fingerprint:'0'.repeat(64)},{diagnosticsPresent:true}]){
+        put({...result,...patch});
+        assert.equal((await run()).action,'CONFLICT');
+    }
+    fs.writeFileSync(file,'{');
+    assert.equal((await run()).action,'CONFLICT');
+    put({...job,status:'cancelled'});
+    assert.equal((await run()).action,'STOP_CANCELLED');
+    put(result);
+    args[2]='f'.repeat(40);
+    assert.equal((await run()).action,'REVISION_CHANGED');
+    assert.equal(fs.readdirSync(dir).length,2);
+});
+test('collector CLI records a snapshot once across processes and keeps model text private',async t=>{
+    const {job,result,send,put,args,dir}=inbox(t);
+    send('ci-bind',job);
+    put(result);
+    const home=path.dirname(dir);
+    for(let i=0;i<2;i++){
+        const {stdout}=await require('node:util').promisify(execFile)(process.execPath,
+            [require.resolve('../src/cli.cjs'),'github','ci-collect',...args],
+            {env:{...process.env,HOME:home,USERPROFILE:home},timeout:10000});
+        assert.equal(stdout.includes(result.result),false);
+        assert.equal(JSON.parse(stdout).action,'VERIFIED');
+    }
+    assert.equal(fs.readdirSync(dir).length,3);
+});

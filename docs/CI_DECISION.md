@@ -42,3 +42,23 @@ Run `node src/cli.cjs github ci-recover KEY BASE_SHA HEAD_SHA JOB_JSON_OR_DASH` 
 Start with a dash. GET_STATUS returns the bound job ID for get_task_status. Pass the structured status response as a private UTF-8 JSON file. POLL means wait and check the same job again. GET_RESULT requires get_task_result for that job. Pass the returned JSON through ci-recover again. RECORD_RESULT means the strict payload matches a binding but the review is not recorded yet. After verifying the source, use ci-record with that file and check again. VERIFIED means the result digest and metadata match the stored record. Only VERIFIED exits with code 0. Remove private response files when done.
 
 Stop on REVISION_CHANGED, STOP_CANCELLED, MANUAL_RECONCILE or CONFLICT. Missing acknowledgments cannot prove that a request was never submitted. Reconcile against operator records before any action. Do not delete receipts or resubmit automatically. Even VERIFIED cannot prove that tests passed or authorize dispatch. Recovery performs no network calls or ledger writes and cannot authenticate caller-provided metadata. Recheck repository identity, branch and job state before relying on its output.
+
+## RC14 bounded collection
+
+After ci-bind, check the trusted current base and head. From a trusted checkout run
+`node src/cli.cjs github ci-collect KEY BASE_SHA HEAD_SHA SNAPSHOT_JSON`.
+Supply a dedicated file path in a private local directory outside the ledger. Only a trusted
+producer should atomically publish the structured response for that job there, replacing
+it with a complete get_task_result response once available. A final result alone works.
+Protect directory permissions and remove private snapshots after collection. The collector
+does not fetch responses, authenticate the producer, watch GitHub for changes or submit jobs.
+
+The collector checks up to 30 times, waiting two seconds between checks for a missing
+file, queued/running job or successful status without a result. WAIT_EXHAUSTED means
+the same binding may be checked later. Other stop states follow ci-recover. Invalid
+snapshots stop immediately. A verified static result is recorded once using the same
+parsed object, then checked against the ledger. Only VERIFIED exits zero. Recheck live
+revisions before using a result. Never execute the model text. No Windows service is installed.
+
+The Windows CI job runs the receipt suite on temporary synthetic fixtures only. It does
+not attest to isolation of a live agent or access controls on any operator laptop.

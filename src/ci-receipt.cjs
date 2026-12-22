@@ -162,6 +162,10 @@ function existing(file) {
 }
 
 function recover(dir,key,base,head,file) {
+    return inspectSnapshot(dir,key,base,head,file==='-' ? null : ()=>readSafeJson(file,'CI_MCP').value);
+}
+
+function inspectSnapshot(dir,key,base,head,readJob) {
     const stop = action => ({action,...safety});
     try {
         const t=ticketAt(dir,key);
@@ -183,8 +187,8 @@ function recover(dir,key,base,head,file) {
                 reviewSha256:review.reviewSha256,reviewBytes:review.reviewBytes})))
             return stop('CONFLICT');
         const advise = action => ({...stop(action),jobId:binding.jobId,requestId:binding.requestId});
-        if (file==='-') return advise('GET_STATUS');
-        const job=readSafeJson(file,'CI_MCP').value;
+        if (!readJob) return advise('GET_STATUS');
+        const job=readJob();
         if (!equal(bindFields(t,job),binding)) return stop('CONFLICT');
         if (job.status!=='succeeded') {
             if (review!==undefined || Object.hasOwn(job,'result')) return stop('CONFLICT');
@@ -199,4 +203,31 @@ function recover(dir,key,base,head,file) {
         return {...advise('VERIFIED'),reviewSha256:summary.reviewSha256,testsExecuted:false};
     } catch { return stop('CONFLICT'); }
 }
-module.exports={reserve,fromFiles,recordFile,recover};
+// Only a trusted local producer may publish snapshots. Never invoke a provider here.
+async function collect(dir,key,base,head,file,wait=require('node:timers/promises').setTimeout) {
+    const limit=30;
+    let checks=0;
+    const stop=action=>({action,checks,...safety});
+    try {
+        if (!file || file==='-') return stop('CONFLICT');
+        for (checks=1;checks<=limit;checks++) {
+            const bound=recover(dir,key,base,head,'-');
+            if (bound.action!=='GET_STATUS') return {...bound,checks};
+            const job=existing(file);
+            if (job!==undefined) {
+                const inspect=()=>inspectSnapshot(dir,key,base,head,()=>job);
+                let state=inspect();
+                if (state.action==='RECORD_RESULT') {
+                    // Use the validated object even if the producer replaces the file.
+                    record(dir,key,'ci-record',job);
+                    state=inspect();
+                    if (state.action!=='VERIFIED') return stop('CONFLICT');
+                }
+                if (!['POLL','GET_RESULT'].includes(state.action)) return {...state,checks};
+            }
+            if (checks===limit) return stop('WAIT_EXHAUSTED');
+            await wait(2000);
+        }
+    } catch { return stop('CONFLICT'); }
+}
+module.exports={reserve,fromFiles,recordFile,recover,collect};

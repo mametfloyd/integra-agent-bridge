@@ -40,9 +40,11 @@ async function main() {
         else throw Error('Usage: bridge task list | task create PROJECT_ID SPEC_JSON | task status TASK_ID | task approve-plan TASK_ID SHA256 | task prepare TASK_ID SHA256 --approve-lab-worktree | task workspace TASK_ID | task implement TASK_ID SHA256 --approve-lab-implementation | task implementation TASK_ID | task review TASK_ID | task review-decide TASK_ID REVIEW_SHA256 REVIEW_JSON --approve-review-decision');
     } else if (cmd === 'github') {
         const [, action, projectId, base, head] = args;
-        if (action === 'ci-recover' && args.length === 6) {
+        if (['ci-collect','ci-recover'].includes(action) && args.length === 6) {
             const dir = path.join(require('node:os').homedir(),'.integra-ci-receipts-v1');
-            result = require('./ci-receipt.cjs').recover(dir,projectId,base,head,args[5]);
+            const receipts = require('./ci-receipt.cjs');
+            const run = action === 'ci-collect' ? receipts.collect : receipts.recover;
+            result = await run(dir,projectId,base,head,args[5]);
             if (result.action !== 'VERIFIED') process.exitCode = 1;
         }
         else if (['ci-bind','ci-record'].includes(action) && args.length === 4) {
@@ -67,7 +69,7 @@ async function main() {
         else if (action === 'dispatch-draft' && args.length === 7) result = githubDispatch.draft(root,projectId,base,head,args[5],args[6]);
         else if (action === 'approval-lab-init' && args.length === 5 && args[4] === '--approve-synthetic-lab') result = approvalLab.init(root,projectId,base);
         else if (action === 'approval-lab-consume' && args.length === 11 && args[10] === '--approve-synthetic-lab') result = approvalLab.consume(root,projectId,base,head,args[5],args[6],args[7],args[8],args[9]);
-        else throw Error('Usage: bridge github ci-recover KEY BASE_SHA HEAD_SHA JOB_JSON_OR_DASH | github ci-bind KEY ACK_JSON | github ci-record KEY RESULT_JSON | github ci-reserve PIN_JSON OBSERVATION_JSON HISTORY_JSON LATEST_JSON SOURCE_OR_DASH | github ci-decision PIN_JSON OBSERVATION_JSON HISTORY_JSON | github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA | github reconcile PROJECT_ID OBSERVATION_JSON | github review-evidence PROJECT_ID OBSERVATION_JSON CRITERIA_JSON | github review-check PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON | github dispatch-draft PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON | github approval-lab-init PIN PUBLIC_KEY_JSON --approve-synthetic-lab | github approval-lab-consume PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON APPROVAL_JSON PUBLIC_KEY_JSON PIN --approve-synthetic-lab');
+        else throw Error('Usage: bridge github ci-collect KEY BASE_SHA HEAD_SHA SNAPSHOT_JSON | github ci-recover KEY BASE_SHA HEAD_SHA JOB_JSON_OR_DASH | github ci-bind KEY ACK_JSON | github ci-record KEY RESULT_JSON | github ci-reserve PIN_JSON OBSERVATION_JSON HISTORY_JSON LATEST_JSON SOURCE_OR_DASH | github ci-decision PIN_JSON OBSERVATION_JSON HISTORY_JSON | github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA | github reconcile PROJECT_ID OBSERVATION_JSON | github review-evidence PROJECT_ID OBSERVATION_JSON CRITERIA_JSON | github review-check PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON | github dispatch-draft PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON | github approval-lab-init PIN PUBLIC_KEY_JSON --approve-synthetic-lab | github approval-lab-consume PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON APPROVAL_JSON PUBLIC_KEY_JSON PIN --approve-synthetic-lab');
     } else if (cmd === 'project') {
         const [, action, projectId, repository] = args;
         if (action === 'list' && args.length === 2) result = projects.list(root);
