@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const {createHash}=require('node:crypto');
+const {copyPair}=require('./artifact-copy.cjs');
 const tasks=require('./tasks.cjs');
 const workspaces=require('./workspaces.cjs');
 const files=['index.html','styles.css'];
@@ -86,18 +87,23 @@ async function run(root,id,digest,approved,{labRoot=path.join(os.homedir(),'Inte
     const prompt=`Implement the following approved static website task in the current staging directory only.\nTitle: ${task.title}\nInstructions: ${task.instructions}\nCriteria: ${task.acceptanceCriteria.join('\n')}\nTwo placeholder files already exist. Read them if needed and replace their entire contents, removing the placeholder marker. Use file reading, writing or editing tools only on these exact absolute files: ${files.map(f=>path.join(stage,f)).join(' and ')}. Use semantic HTML with doctype, viewport meta, main and h1, a local styles.css link, and responsive CSS. No script, iframe, forms, external resources, CSS imports or URLs. Use an absolute path for every file operation. No terminal, network, other files, or other directories. Respect existing permissions; report any failure. Do not attempt to override restrictions.`;
     let failure=null;try{if(await runner({stage,settings,prompt,dir})!==true)throw Error('RUNNER_NOT_VERIFIED');}catch(e){failure=e;}
     const integrity=[ [globalSettings,sha(global)],[settings,settingsHash],[sentinel,sentinelHash],[previous,previousHash] ].every(([p,h])=>{try{return sha(readFile(p))===h;}catch{return false;}});
-    let artifacts=[];let status='FAILED';let reason='';
+    let publication='NOT_STARTED',artifacts=[];let status='FAILED';let reason='';
     try{
       if(!integrity)throw Error('INTEGRITY_CHECK_FAILED');if(failure)throw failure;
       const before=workspaces.inspect(root,id,labRoot);if(!before.scopeCheckPassed||before.changedFiles.length||!same(before.worktree,w.worktree))throw Error('WORKTREE_CHANGED_DURING_EXECUTION');
       artifacts=validateArtifacts(stage);
-      for(const a of artifacts)fs.writeFileSync(path.join(w.worktree,a.name),a.content,{flag:'wx'});
-      const after=workspaces.inspect(root,id,labRoot);
-      if(!after.scopeCheckPassed||JSON.stringify(after.changedFiles)!==JSON.stringify(files))throw Error('POST_COPY_SCOPE_CHECK_FAILED');
-      for(const a of artifacts)if(sha(readFile(path.join(w.worktree,a.name)))!==a.sha256)throw Error('POST_COPY_HASH_MISMATCH');
+      try{
+        copyPair(w.worktree,artifacts,()=>{
+          const after=workspaces.inspect(root,id,labRoot);
+          if(!after.scopeCheckPassed||!same(after.worktree,w.worktree)||
+              JSON.stringify(after.changedFiles)!==JSON.stringify(files))throw Error('POST_COPY_SCOPE_CHECK_FAILED');
+          for(const a of artifacts)if(sha(readFile(path.join(w.worktree,a.name)))!==a.sha256)throw Error('POST_COPY_HASH_MISMATCH');
+        });
+        publication='VERIFIED';
+      }catch(e){publication=e.publication||'NOT_STARTED';throw e;}
       status='REVIEW_REQUIRED';
     }catch(e){reason=String(e.message||'FAILED').slice(0,160);}
-    const result={taskId:id,digest,baseCommit:task.baseCommit,startedAt:approval.at,finishedAt:new Date().toISOString(),status,reason,stage,worktree:w.worktree,integrityPassed:integrity,artifacts:artifacts.map(({name,sha256,bytes})=>({name,sha256,bytes})),validation:'static-smoke-only',browserTest:'NOT_RUN',executionPolicy:'disabled'};
+    const result={taskId:id,digest,baseCommit:task.baseCommit,startedAt:approval.at,finishedAt:new Date().toISOString(),status,reason,publication,stage,worktree:w.worktree,integrityPassed:integrity,artifacts:artifacts.map(({name,sha256,bytes})=>({name,sha256,bytes})),validation:'static-smoke-only',browserTest:'NOT_RUN',executionPolicy:'disabled'};
     writeJson(resultPath,result);return result;
   }finally{fs.closeSync(fd);fs.unlinkSync(lock);}
 }

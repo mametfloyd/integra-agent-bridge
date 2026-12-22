@@ -45,3 +45,46 @@ test('review record tampering and artifact drift invalidate recorded decision',a
 test('review refuses concurrent worker and altered criterion text',async t=>{
     const f=await reviewedFixture(t),s=reviews.inspect(f.root,f.task.id,f.repo),p=reviewSpec(f);const lock=path.join(f.root,'worker.lock');fs.writeFileSync(lock,'busy');assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,p,true,f.repo),/EEXIST/);fs.unlinkSync(lock);const r=JSON.parse(fs.readFileSync(p));r.criteria[0].criterion='Different criterion';fs.writeFileSync(p,JSON.stringify(r));assert.throws(()=>reviews.decide(f.root,f.task.id,s.reviewDigest,p,true,f.repo),/INVALID_REVIEW_CRITERION/);
 });
+
+test('lab rolls back both artifacts when final scope inspection fails',async t=>{
+    const f=fixture(t);
+    const inspect=workspaces.inspect;
+    let injected=false;
+    t.mock.method(workspaces,'inspect',(...args)=>{
+        const state=inspect(...args);
+        if(state.changedFiles.length===2&&!injected){
+            injected=true;
+            return {...state,scopeCheckPassed:false};
+        }
+        return state;
+    });
+    const r=await f.run(async({stage})=>{output(stage);return true;});
+    assert.equal(injected,true);
+    assert.equal(r.status,'FAILED');
+    assert.equal(r.reason,'POST_COPY_SCOPE_CHECK_FAILED');
+    assert.deepEqual(inspect(f.root,f.task.id,f.repo).changedFiles,[]);
+    assert.equal(impl.report(f.root,f.task.id).publication,'ROLLED_BACK');
+});
+
+test('second destination collision preserves foreign CSS and removes our HTML',async t=>{
+    const f=fixture(t);
+    const css=path.join(f.w.worktree,'styles.css');
+    const readDir=fs.readdirSync;
+    let injected=false;
+    const r=await f.run(async({stage})=>{
+        output(stage);
+        t.mock.method(fs,'readdirSync',(p,...args)=>{
+            if(p===stage&&!injected){
+                injected=true;
+                fs.writeFileSync(css,'foreign',{flag:'wx'});
+            }
+            return readDir(p,...args);
+        });
+        return true;
+    });
+    assert.equal(injected,true);
+    assert.equal(r.status,'FAILED');
+    assert.equal(fs.readFileSync(css,'utf8'),'foreign');
+    assert.deepEqual(workspaces.inspect(f.root,f.task.id,f.repo).changedFiles,['styles.css']);
+    assert.equal(r.publication,'ROLLED_BACK');
+});
