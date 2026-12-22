@@ -9,7 +9,11 @@ const MAX_LIFETIME=15*60*1000;
 const PREFIX=Buffer.from('302a300506032b6570032100','hex');
 const fail=code=>{throw Error('APPROVAL_LAB_'+code);};
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
-function shape(v,keys){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(' ')!==keys)fail('SCHEMA_INVALID');}
+function shape(v,keys){
+    if(!v||typeof v!=='object'||Array.isArray(v))fail('SCHEMA_INVALID');
+    const actual=Object.keys(v).sort(),expected=keys.split(' ').sort();
+    if(actual.length!==expected.length||actual.some((k,i)=>k!==expected[i]))fail('SCHEMA_INVALID');
+}
 function hash(v){if(typeof v!=='string'||!HASH.test(v))fail('DIGEST_INVALID');return v;}
 function b64(v,n){if(typeof v!=='string'||v.length!==4*Math.ceil(n/3))fail('ENCODING_INVALID');const b=Buffer.from(v,'base64');if(b.length!==n||b.toString('base64')!==v)fail('ENCODING_INVALID');return b;}
 function key(pin,file){hash(pin);const v=readEvidenceInput(file).value;shape(v,'publicKeyDerBase64 schemaVersion');if(v.schemaVersion!==1)fail('SCHEMA_INVALID');const der=b64(v.publicKeyDerBase64,44);if(!der.subarray(0,12).equals(PREFIX)||sha(der)!==pin)fail('KEY_PIN_MISMATCH');return crypto.createPublicKey({key:der,format:'der',type:'spki'});}

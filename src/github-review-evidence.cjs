@@ -6,10 +6,12 @@ const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const digest = value => hash(JSON.stringify(value));
 function fail(code){throw Error(code);}
 function shape(value, keys){
-    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!==keys.split(' ').sort().join(','))fail('REVIEW_EVIDENCE_SCHEMA_INVALID');
+    if(!value||typeof value!=='object'||Array.isArray(value))fail('REVIEW_EVIDENCE_SCHEMA_INVALID');
+    const actual=Object.keys(value).sort(),expected=keys.split(' ').sort();
+    if(actual.length!==expected.length||actual.some((k,i)=>k!==expected[i]))fail('REVIEW_EVIDENCE_SCHEMA_INVALID');
 }
 function text(value,max){
-    if(typeof value!=='string'||!value||value!==value.trim()||value.length>max||/[\x00-\x1f\x7f]/.test(value))fail('REVIEW_EVIDENCE_TEXT_INVALID');
+    if(typeof value!=='string'||!value||value!==value.trim()||value.length>max||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value))fail('REVIEW_EVIDENCE_TEXT_INVALID');
     return value;
 }
 function read(file){return observations.readSafeJson(file,'REVIEW_EVIDENCE');}

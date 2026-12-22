@@ -54,3 +54,27 @@ for(const [name,edit,error] of [
 ])test(`reject ${name}`,t=>{const f=setup(t);edit(f);assert.throws(f.check,new RegExp(error));});
 test('unrelated HEAD changes do not change evidence for fixed commits',t=>{const f=setup(t);fs.writeFileSync(path.join(f.repo,'unrelated'),'x');f.git('add','.');f.git('commit','-qm','unrelated');assert.equal(f.check().reviewDigest,f.d.reviewDigest);});
 test('CLI enforces exact argument count and produces review consistency only',t=>{const f=setup(t),app=path.join(f.dir,'app');fs.mkdirSync(app);fs.cpSync(path.resolve(__dirname,'../src'),path.join(app,'src'),{recursive:true});p.register(path.join(app,'.local'),'lab',f.repo);const cli=path.join(app,'src','cli.cjs'),call=(...args)=>execFileSync(process.execPath,[cli,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});const s=JSON.parse(call('github','review-evidence','lab',f.obs,f.spec));assert.equal(s.reviewDigest,f.d.reviewDigest);const r=JSON.parse(call('github','review-check','lab',f.obs,f.spec,f.review));assert.equal(r.status,'REVIEW_EVIDENCE_MATCHED');assert.equal(r.dispatchAuthorized,false);assert.throws(()=>call('github','review-check','lab',f.obs,f.spec,f.review,'--approve'),/Usage:/);assert.deepEqual(fs.readdirSync(path.join(app,'.local')),['projects']);});
+
+test('criteria with joined field names fail at schema validation', t => {
+    const f = setup(t);
+    f.write(f.spec, {schemaVersion: 1, 'acceptanceCriteria,allowedPaths': []});
+    assert.throws(f.snap, /^Error: REVIEW_EVIDENCE_SCHEMA_INVALID$/);
+});
+test('review with joined criterion names fails at schema validation', t => {
+    const f = setup(t);
+    f.d.criteria[0] = {'criterion,note': 'x', status: 'PASS'};
+    f.write(f.review, f.d);
+    assert.throws(f.check, /^Error: REVIEW_EVIDENCE_SCHEMA_INVALID$/);
+});
+
+test('review summaries reject embedded directional overrides and isolates',t=>{
+    const f=setup(t);
+    for(const n of [0x202e,0x2066]){
+        f.d.summary='src/'+String.fromCodePoint(n)+'item.js';
+        f.write(f.review,f.d);
+        assert.throws(f.check,/^Error: REVIEW_EVIDENCE_TEXT_INVALID$/);
+    }
+    f.d.summary='Catatan ulasan • 日本語';
+    f.write(f.review,f.d);
+    assert.equal(f.check().productionGate,'BLOCKED');
+});

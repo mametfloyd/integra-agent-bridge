@@ -50,3 +50,36 @@ for(const [name,edit,error,options] of [
 test('bounded file import emits digest; invalid UTF8/JSON, oversized, directory and linked input fail',t=>{const {dir,root,o}=fixture(t);const file=path.join(dir,'obs.json');o.observedAt=new Date().toISOString();fs.writeFileSync(file,JSON.stringify(o));assert.match(g.reconcileFile(root,'lab',file).observationSha256,/^[a-f0-9]{64}$/);assert.throws(()=>g.reconcileFile(root,'lab',dir),/FILE_INVALID/);const link=path.join(dir,'hardlink');fs.linkSync(file,link);assert.throws(()=>g.reconcileFile(root,'lab',file),/FILE_INVALID/);fs.unlinkSync(link);if(process.platform!=='win32'){fs.symlinkSync(file,link);assert.throws(()=>g.reconcileFile(root,'lab',link),/FILE_INVALID/);fs.unlinkSync(link);}fs.writeFileSync(file,Buffer.from([0xff]));assert.throws(()=>g.reconcileFile(root,'lab',file),/JSON_INVALID/);fs.writeFileSync(file,'{');assert.throws(()=>g.reconcileFile(root,'lab',file),/JSON_INVALID/);fs.writeFileSync(file,Buffer.alloc(131073));assert.throws(()=>g.reconcileFile(root,'lab',file),/FILE_INVALID/);});
 
 test('CLI reconciles only explicit input and emits no authorization',t=>{const {dir,root,repo,o}=fixture(t);const app=path.join(dir,'app');fs.mkdirSync(app);fs.cpSync(path.resolve(__dirname,'../src'),path.join(app,'src'),{recursive:true});p.register(path.join(app,'.local'),'lab',repo);const file=path.join(dir,'obs.json');o.observedAt=new Date().toISOString();fs.writeFileSync(file,JSON.stringify(o));const cli=path.join(app,'src','cli.cjs');const call=(...args)=>execFileSync(process.execPath,[cli,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});const out=JSON.parse(call('github','reconcile','lab',file));assert.equal(out.status,'OBSERVATION_MATCHED');assert.equal(out.productionGate,'BLOCKED');assert.equal(out.reviewAuthorized,false);assert.throws(()=>call('github','reconcile','lab',file,'--approve'),/Usage:/);assert.deepEqual(fs.readdirSync(path.join(app,'.local')),['projects']);});
+
+test('phaseA rejects combined repository fields during schema check', t=>{
+    const f=fixture(t);
+    f.o.repository={'fullName,id':'invalid'};
+    assert.throws(f.run,/^Error: OBSERVATION_SCHEMA_INVALID$/);
+});
+
+test('reject direction controls in current and previous paths',t=>{
+    const f=fixture(t,{rename:true});
+    for (const prop of ['path','previousPath']) {
+        const file=f.o.comparison.files[0],original=file[prop];
+        for(const n of [0x202e,0x2066]){
+            file[prop]='src/'+String.fromCodePoint(n)+'report.js';
+            assert.throws(f.run,/^Error: OBSERVATION_PATH_INVALID$/);
+        }
+        file[prop]=original;
+    }
+    assert.equal(f.run().productionGate,'BLOCKED');
+});
+
+for(const field of ['baseRef','headRef']){
+    test('reject reserved HEAD in '+field+' and accept ordinary branch names',t=>{
+        const f=fixture(t);
+        for(const name of ['topic/HEAD','HEAD-fix','head']){
+            f.o.pullRequest[field]=name;
+            const report=f.run();
+            assert.equal(report.status,'OBSERVATION_MATCHED');
+            assert.equal(report.productionGate,'BLOCKED');
+        }
+        f.o.pullRequest[field]='HEAD';
+        assert.throws(f.run,/^Error: OBSERVATION_REF_INVALID$/);
+    });
+}

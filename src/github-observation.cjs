@@ -9,12 +9,14 @@ const MAX_BYTES = 131072, MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const SHA = /^[a-f0-9]{40}$/;
 function fail(code){throw Error(code);}
 function shape(o,keys){
-    if(!o||typeof o!=='object'||Array.isArray(o)||Object.keys(o).sort().join(',')!==keys.split(' ').sort().join(','))fail('OBSERVATION_SCHEMA_INVALID');
+    if(!o||typeof o!=='object'||Array.isArray(o))fail('OBSERVATION_SCHEMA_INVALID');
+    const expected=keys.split(' '),own=Object.keys(o);
+    if(own.length!==expected.length||expected.some(k=>!Object.hasOwn(o,k)||!own.includes(k)))fail('OBSERVATION_SCHEMA_INVALID');
 }
 function sha(v){if(typeof v!=='string'||!SHA.test(v))fail('OBSERVATION_SHA_INVALID');}
 function count(v,min,max){if(!Number.isSafeInteger(v)||v<min||v>max)fail('OBSERVATION_COUNT_INVALID');}
-function ref(v){if(typeof v!=='string'||v.length>255||!v||!/^[A-Za-z0-9_./-]+$/.test(v)||v.startsWith('-')||v.includes('..')||v.split('/').some(x=>!x||x.startsWith('.')||x.endsWith('.')||x.endsWith('.lock')))fail('OBSERVATION_REF_INVALID');}
-function filePath(v){if(typeof v!=='string'||!v||v.length>512||/[\\\x00-\x1f\x7f]/.test(v)||v.split('/').some(x=>!x||x==='.'||x==='..'))fail('OBSERVATION_PATH_INVALID');}
+function ref(v){if(typeof v!=='string'||v.length>255||!v||v==='HEAD'||!/^[A-Za-z0-9_./-]+$/.test(v)||v.startsWith('-')||v.includes('..')||v.split('/').some(x=>!x||x.startsWith('.')||x.endsWith('.')||x.endsWith('.lock')))fail('OBSERVATION_REF_INVALID');}
+function filePath(v){if(typeof v!=='string'||!v||v.length>512||/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(v)||v.split('/').some(x=>!x||x==='.'||x==='..'))fail('OBSERVATION_PATH_INVALID');}
 function timestamp(v,now){
     if(typeof v!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(v))fail('OBSERVATION_TIMESTAMP_INVALID');
     const ms=Date.parse(v);
