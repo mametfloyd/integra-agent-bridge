@@ -163,3 +163,60 @@ test('existing RC11 ticket still binds without rewriting the original request',t
     assert.equal(send('ci-bind',job).requestId,ticket.request.request_id);
     assert.deepEqual(JSON.parse(fs.readFileSync(f)),ticket);
 });
+
+function recovery(t){
+    const f=linked(t);
+    const file=path.join(path.dirname(f.dir),'delivery.json');
+    function inspect(data,base=f.ticket.base,head=f.ticket.head){
+        if(data) fs.writeFileSync(file,JSON.stringify(data));
+        const r=require('../src/ci-receipt.cjs').recover(f.dir,f.ticket.key,base,head,data?file:'-');
+        assert.equal(r.production,'BLOCKED');
+        for(const k of ['mergeAuthorized','retryAuthorized','dispatchAuthorized'])assert.equal(r[k],false);
+        assert.equal(JSON.stringify(r).includes(f.result.result),false);
+        return r.action;
+    }
+    return {...f,inspect};
+}
+test('recovery after missing ACK is manual and never creates a second request',t=>{
+    const {dir,job,inspect}=recovery(t);
+    assert.equal(inspect(job),'MANUAL_RECONCILE');
+    assert.equal(fs.readdirSync(dir).length,1);
+});
+test('restart follows the same job through polling, retrieval and verification',t=>{
+    const {send,inspect,job,result,dir}=recovery(t);
+    send('ci-bind',job);
+    assert.equal(inspect(),'GET_STATUS');
+    assert.equal(inspect(job),'POLL');
+    assert.equal(inspect({...job,status:'queued'}),'POLL');
+    assert.equal(inspect({...job,status:'cancelled'}),'STOP_CANCELLED');
+    assert.equal(inspect({...job,status:'failed'}),'MANUAL_RECONCILE');
+    const {result:unused,...status}=result;
+    assert.equal(inspect(status),'GET_RESULT');
+    assert.equal(inspect(result),'RECORD_RESULT');
+    assert.equal(fs.readdirSync(dir).length,2);
+    send('ci-record',result);
+    assert.equal(inspect(status),'GET_RESULT');
+    assert.equal(inspect(result),'VERIFIED');
+    assert.equal(inspect({...result,result:'modified'}),'CONFLICT');
+    assert.equal(inspect(job),'CONFLICT');
+    assert.equal(fs.readdirSync(dir).length,3);
+});
+test('revision drift, identity mismatch and untrusted review outputs fail closed',t=>{
+    const {send,inspect,job,result}=recovery(t);
+    send('ci-bind',job);
+    assert.equal(inspect(result,'9'.repeat(40)),'REVISION_CHANGED');
+    assert.equal(inspect(result,undefined,'8'.repeat(40)),'REVISION_CHANGED');
+    for(const change of [{requestId:job.id},{id:job.requestId},{packetSha256:'4'.repeat(64)},
+        {fingerprint:'0'.repeat(64)},{executionSummary:null},{testsExecuted:true},
+        {paths:['src/cli.cjs']},{cliExitCode:1},{result:null}])
+        assert.equal(inspect({...result,...change}),'CONFLICT');
+});
+test('damaged ledger never permits recovery as if a record were missing',t=>{
+    const {dir,ticket,send,inspect,job,result}=recovery(t);
+    send('ci-bind',job);send('ci-record',result);
+    const binding=path.join(dir,ticket.key+'.job.json');
+    fs.writeFileSync(binding,'{');
+    assert.equal(inspect(),'CONFLICT');
+    fs.unlinkSync(binding);
+    assert.equal(inspect(),'CONFLICT');
+});
