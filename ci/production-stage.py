@@ -13,8 +13,11 @@ def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT)
 
 
-def package(dest):
-    tree = git('write-tree').decode().strip()
+def package(dest, tree=None):
+    if tree is None:
+        tree = git('write-tree').decode().strip()
+    if not re.fullmatch('[a-f0-9]{40}', tree):
+        raise RuntimeError('INVALID_TREE')
     entries = git('ls-tree', '-rz', tree).split(b'\0')
     with zipfile.ZipFile(dest, 'x') as archive:
         for entry in entries:

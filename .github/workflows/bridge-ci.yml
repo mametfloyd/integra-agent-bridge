@@ -68,8 +68,30 @@ jobs:
         run: python3 -I -B ci/check-pair.py
       - name: Verify offline static worker and process cleanup
         run: python3 -I -B ci/offline-lab.py
+  stage-recovery:
+    if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Rebuild pinned releases and rehearse CLI rollback
+        run: python3 -I -B ci/stage-rc18.py
+      - name: Check target identification on a temporary process pair
+        if: runner.os == 'Windows'
+        run: node ci/test-target.cjs
   production-readiness:
-    needs: [regression, windows-receipts, offline-lab]
+    needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
     runs-on: ubuntu-24.04
     timeout-minutes: 5
