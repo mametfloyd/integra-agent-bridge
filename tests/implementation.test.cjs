@@ -88,3 +88,65 @@ test('second destination collision preserves foreign CSS and removes our HTML',a
     assert.deepEqual(workspaces.inspect(f.root,f.task.id,f.repo).changedFiles,['styles.css']);
     assert.equal(r.publication,'ROLLED_BACK');
 });
+
+test('abrupt process exit during copy leaves a diagnosable pair and the original lock',t=>{
+    const f=fixture(t);
+    const child=require('node:child_process').spawnSync(process.execPath,['-e',`
+        const [mod,root,id,digest,labRoot,globalSettings,tree]=process.argv.slice(1);
+        const fs=require('node:fs'),path=require('node:path');
+        const html=${JSON.stringify(html)};
+        ${output.toString()}
+        async function runner({stage}){
+            output(stage);
+            const sync=fs.fsyncSync;
+            fs.fsyncSync=fd=>{
+                sync(fd);
+                if(fs.existsSync(path.join(tree,'index.html'))) process.exit(73);
+            };
+            return true;
+        }
+        require(mod).run(root,id,digest,true,{runner,labRoot,globalSettings}).catch(()=>process.exit(80));
+    `,require.resolve('../src/implementation.cjs'),f.root,f.task.id,f.task.digest,
+        f.repo,f.globalSettings,f.w.worktree],{timeout:20000});
+    assert.equal(child.status,73);
+    const lock=path.join(f.root,'worker.lock');
+    const report=path.join(f.root,'tasks',f.task.id,'implementation.json');
+    const snapshot=()=>[fs.statSync(lock).ino,fs.existsSync(report),
+        ...['index.html','styles.css'].map(n=>fs.readFileSync(path.join(f.w.worktree,n),'utf8'))];
+    const initial=snapshot();
+    assert.deepEqual(initial.slice(1),[false,html,'']);
+    const inspect=()=>impl.diagnoseCopy(f.root,f.task.id,f.repo);
+    const r=inspect();
+    assert.equal(r.status,'PARTIAL_COPY');
+    assert.equal(r.lockPresent,true);
+    assert.equal(r.action,'CHECK_WORKER');
+    assert.equal(r.retryAuthorized,false);
+    assert.equal(r.production,'BLOCKED');
+    assert.deepEqual(r.files,['MATCH','SHORT']);
+    assert.deepEqual(inspect(),r);
+    assert.deepEqual(snapshot(),initial);
+});
+
+test('diagnosis rechecks actual files, missing and malformed reports without altering them',async t=>{
+    const f=fixture(t);
+    const r=await f.run(async({stage})=>{output(stage);return true;});
+    assert.equal(r.status,'REVIEW_REQUIRED');
+    const dir=path.join(f.root,'tasks',f.task.id);
+    const report=path.join(dir,'implementation.json');
+    const diag=()=>impl.diagnoseCopy(f.root,f.task.id,f.repo).status;
+    assert.equal(diag(),'REPORTED_MATCH');
+    fs.unlinkSync(report);
+    assert.equal(diag(),'COMPLETE_UNREPORTED');
+    fs.appendFileSync(path.join(f.w.worktree,'styles.css'),' ');
+    assert.equal(diag(),'DIVERGENT');
+    fs.writeFileSync(report,'{');
+    assert.equal(diag(),'CONFLICT');
+    assert.equal(fs.readFileSync(report,'utf8'),'{');
+});
+test('existing manifest alone blocks another implementation attempt',async t=>{
+    const f=fixture(t);
+    const file=path.join(f.root,'tasks',f.task.id,'copy-manifest.json');
+    fs.writeFileSync(file,'{}');
+    await assert.rejects(f.run(()=>assert.fail('unexpected retry')),/ALREADY_ATTEMPTED/);
+    assert.equal(fs.readFileSync(file,'utf8'),'{}');
+});

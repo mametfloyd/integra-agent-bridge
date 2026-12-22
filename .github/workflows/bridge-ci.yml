@@ -47,4 +47,6 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Test recovery on Windows using synthetic jobs
-        run: node --test --test-reporter=tap tests/ci-receipt.test.cjs tests/artifact-read.test.cjs tests/artifact-copy.test.cjs
+        run: node --test --test-reporter=tap tests/ci-receipt.test.cjs tests/artifact-read.test.cjs tests/artifact-copy.test.cjs tests/artifact-recovery.test.cjs
+      - name: Diagnose a stopped lab process on Windows
+        run: node --test --test-reporter=tap --test-name-pattern="abrupt process exit|diagnosis rechecks|existing manifest alone" tests/implementation.test.cjs

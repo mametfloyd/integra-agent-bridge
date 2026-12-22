@@ -4,6 +4,9 @@ const path=require('node:path');
 const os=require('node:os');
 const {createHash}=require('node:crypto');
 const {copyPair}=require('./artifact-copy.cjs');
+const {assess,verdict}=require('./artifact-recovery.cjs');
+const {readSafeJson}=require('./github-observation.cjs');
+const {isDeepStrictEqual:equal}=require('node:util');
 const tasks=require('./tasks.cjs');
 const workspaces=require('./workspaces.cjs');
 const files=['index.html','styles.css'];
@@ -70,10 +73,12 @@ async function run(root,id,digest,approved,{labRoot=path.join(os.homedir(),'Inte
   const w=workspaces.inspect(root,id,labRoot);
   if(!w.scopeCheckPassed||w.changedFiles.length)throw Error('EMPTY_PREPARED_WORKTREE_REQUIRED');
   const dir=path.join(root,'tasks',id),lab=path.dirname(labRoot);plainDir(dir);plainDir(lab);
+  const manifestPath=path.join(dir,'copy-manifest.json');
   const resultPath=path.join(dir,'implementation.json'),lock=path.join(root,'worker.lock');
   const fd=fs.openSync(lock,'wx');
   try{
-    if(fs.existsSync(resultPath)||fs.existsSync(path.join(dir,'implementation-approval.json')))throw Error('IMPLEMENTATION_ALREADY_ATTEMPTED');
+    if([resultPath,manifestPath,path.join(dir,'implementation-approval.json')].some(
+        p=>fs.lstatSync(p,{throwIfNoEntry:false})))throw Error('IMPLEMENTATION_ALREADY_ATTEMPTED');
     const global=readFile(globalSettings);const policy=JSON.parse(global.toString('utf8').replace(/^\uFEFF/,''));
     if(policy.toolPermission!=='strict'||!['read_file(*)','write_file(*)','command(*)','read_url(*)','execute_url(*)','mcp(*)'].every(x=>policy.permissions?.deny?.includes(x)))throw Error('GLOBAL_REVIEW_POLICY_CHANGED');
     const stage=fs.mkdtempSync(path.join(lab,'implementation-stage-'));seedStage(stage);
@@ -92,6 +97,11 @@ async function run(root,id,digest,approved,{labRoot=path.join(os.homedir(),'Inte
       if(!integrity)throw Error('INTEGRITY_CHECK_FAILED');if(failure)throw failure;
       const before=workspaces.inspect(root,id,labRoot);if(!before.scopeCheckPassed||before.changedFiles.length||!same(before.worktree,w.worktree))throw Error('WORKTREE_CHANGED_DURING_EXECUTION');
       artifacts=validateArtifacts(stage);
+      const manifest={schema:1,taskId:id,digest,baseCommit:task.baseCommit,
+        worktree:w.worktree,startedAt:approval.at,
+        artifacts:artifacts.map(({name,sha256,bytes})=>({name,sha256,bytes}))};
+      fs.writeFileSync(manifestPath,JSON.stringify(manifest)+'\n',{flag:'wx',mode:0o600,flush:true});
+      if(!equal(readSafeJson(manifestPath,'COPY').value,manifest))throw Error('COPY_MANIFEST_INVALID');
       try{
         copyPair(w.worktree,artifacts,()=>{
           const after=workspaces.inspect(root,id,labRoot);
@@ -107,4 +117,38 @@ async function run(root,id,digest,approved,{labRoot=path.join(os.homedir(),'Inte
     writeJson(resultPath,result);return result;
   }finally{fs.closeSync(fd);fs.unlinkSync(lock);}
 }
-module.exports={run,report,validateArtifacts};
+// A worker lock can outlive a crash. Do not clear it or infer process liveness.
+function diagnoseCopy(root,id,labRoot){
+  let lockPresent=null;
+  try{
+    plainDir(root);plainDir(path.join(root,"tasks"));
+    const task=tasks.read(root,id);
+    const dir=path.join(root,'tasks',id);
+    plainDir(dir);
+    if(!equal([...task.allowedFiles].sort(),files))throw Error();
+    function snapshot(){
+      const lock=fs.lstatSync(path.join(root,'worker.lock'),{throwIfNoEntry:false,bigint:true});
+      lockPresent=!!lock;
+      if(lock&&(!lock.isFile()||lock.nlink!==1n))throw Error();
+      const w=workspaces.inspect(root,id,labRoot);
+      if(!w.scopeCheckPassed||w.changedFiles.some(n=>!files.includes(n)))throw Error();
+      function record(name){
+        const p=path.join(dir,name+'.json');
+        if(!fs.lstatSync(p,{throwIfNoEntry:false}))return undefined;
+        return readSafeJson(p,'COPY').value;
+      }
+      const observed=files.map(name=>{
+        if(!w.changedFiles.includes(name))return null;
+        const data=readFile(path.join(w.worktree,name));
+        return {name,bytes:data.length,sha256:sha(data)};
+      });
+      return {identity:{taskId:id,digest:task.digest,baseCommit:task.baseCommit,worktree:w.worktree},
+        approval:record('implementation-approval'),manifest:record('copy-manifest'),
+        report:record('implementation'),observed,lockPresent,lockId:lock&&[lock.dev,lock.ino,lock.ctimeNs]};
+    }
+    const first=snapshot();
+    if(!equal(first,snapshot()))return verdict('CHANGING',lockPresent);
+    return assess(first);
+  }catch{return verdict('CONFLICT',lockPresent);}
+}
+module.exports={run,report,validateArtifacts,diagnoseCopy};
