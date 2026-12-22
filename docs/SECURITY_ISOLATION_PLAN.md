@@ -21,3 +21,28 @@ Require documented boundary configuration, credential separation, successful neg
 Use `security worker-probe --approve-local-probe` to check that a trusted child receives only the explicitly constructed environment and uses the intended cwd and temp directory. The synthetic canary lives only temporarily in the controller process. Windows paths are reconstructed from the current profile and system root; no existing PATH is inherited. This is a same-account probe, not the isolated worker, and no isolation evidence is promoted. Host capability inventory and a decision about VM versus a dedicated standard account are required before provisioning. No live Antigravity call, global settings change, or production execution is part of this step.
 
 Phase 4B2a correction (0.4.3): Windows libuv may fill omitted required identity environment variables from the parent. The trusted probe explicitly supplies nonempty synthetic LOGONSERVER, USERDOMAIN and USERNAME values; these do not change OS identity and are not a live-agent profile. The probe now checks exact names and values using an internal digest and reports only mismatch counts and booleans (no raw names, values or digest). Unknown extra keys, missing keys, duplicates and value drift remain failures. See Node.js v24.16.0 deps/uv/src/win/process.c, required_vars and make_program_env. Production remains blocked.
+
+## RC17.4 fixed offline Linux worker
+
+The offline-lab job runs on a GitHub-hosted Ubuntu VM for same-repository PRs.
+Treat controller code and workflow edits as trusted only after review. The controller
+has Docker access. Never expose that capability to the worker. No repository token,
+Git history, host directory or browser profile is added to the worker image.
+The image contains the installed Node 24 runtime, linked libraries, eight named
+bridge modules, a fixed probe and synthetic files. There is no user-supplied command.
+
+Acceptance requires the container policy, unprivileged identity, dropped capabilities,
+read-only code, synthetic access denials including a symlink, and a writable scratch
+area. The worker validates and copies a known pair using the actual bridge helpers.
+The controller compares both hashes against its own fixtures. It observes two live
+host process handles, kills the container and checks both exits and resource cleanup.
+A timeout, missing signal or failed cleanup cannot produce OFFLINE_LAB_PASS.
+
+Network mode none and a host loopback listener test demonstrate separation from
+the host in this job. Container-local loopback remains possible. No public service
+or credential store is probed. The normal Linux regression job separately tests
+socket denial via seccomp. Do not combine their claims as if one worker had both
+policies. This result applies only to the fixed Linux probe. It does not attest to
+Windows AppContainer, model authentication, a hostile program, or production.
+No live runner is enabled. A failed probe requires investigation, never fallback
+to host execution.
