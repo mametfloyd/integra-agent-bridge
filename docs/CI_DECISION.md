@@ -62,3 +62,40 @@ revisions before using a result. Never execute the model text. No Windows servic
 
 The Windows CI job runs the receipt suite on temporary synthetic fixtures only. It does
 not attest to isolation of a live agent or access controls on any operator laptop.
+
+## RC15 automatic lookup in the isolated proxy lab
+
+The follow adapter uses the initialized 0.5.3 proxy's existing child connection.
+It asks get_task_status for the job in the local binding and requests get_task_result
+only after validating a successful status against that binding. The same RC14 collector
+validates and records the response in memory without a snapshot file. It persists
+only receipt metadata and a digest. Static review never proves tests passed.
+
+Use a disposable, trusted lab checkout, private home directory and synthetic or
+audited lab server. Do not point this experiment at the running tunnel, production
+credentials or the operator's primary profile. Recheck GitHub revisions beforehand.
+For historical replay use only copies of the historical ticket and job binding.
+
+1. Run `node ci/build-follow-lab.cjs PATH_TO_ORIGINAL_053_CJS` from the checkout.
+   The builder accepts only the pinned original artifact, writes a fresh
+   `.local/follow-lab/proxy.cjs` and refuses overwrite. No installation occurs.
+2. Supply the lab's audited `.local/follow-lab/server.mjs` and configuration.
+   The proxy still forwards ordinary MCP traffic, so only use a trusted local client.
+   This is not an access control boundary for client calls.
+3. Launch the MCP stdio transport as
+   `node .local/follow-lab/proxy.cjs --config LAB_CONFIG KEY BASE_SHA HEAD_SHA`.
+   Supply the original operator ledger in the isolated home, as for ci-recover.
+   The first notifications/initialized starts one follow operation. No chat message
+   or client tools/call is needed for collection. The client must keep stdio open.
+4. Check stderr for CI_FOLLOW VERIFIED and confirm the matching receipt with ci-recover
+   when independently auditing. The lab adapter makes at most 30 status calls spaced
+   five seconds apart and one result lookup. Each reply has a five-second timeout.
+   There is a 180-second session budget. Closing the transport stops collection.
+   Timeouts, malformed envelopes and mismatches stop without resubmission.
+   WAIT_EXHAUSTED allows later rechecking of the same binding. Never clear the
+   ledger to resubmit. Recheck revisions before using a recorded review.
+
+The lab does not create tickets, bind new submissions, run model output, authorize
+GitHub actions or install a persistent service. A trusted source must still supply
+the original ticket and acknowledgment. Windows CI tests the adapter with synthetic
+responses. A full installed Windows proxy and tunnel remain separate live checks.

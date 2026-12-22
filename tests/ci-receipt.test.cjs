@@ -295,3 +295,82 @@ test('collector CLI records a snapshot once across processes and keeps model tex
     }
     assert.equal(fs.readdirSync(dir).length,3);
 });
+
+function followFixture(t,respond,timeout=1000){
+    const f=inbox(t),calls=[];
+    const channel=require('../src/ci-follow.cjs').channel(m=>{
+        calls.push(m);
+        const message={jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',
+            text:JSON.stringify(m.params.name==='get_task_status'?{...f.job,status:'succeeded'}:f.result)}]}};
+        respond(channel,message,m.params.name,f);
+    },timeout);
+    t.after(channel.close);
+    const start=()=>channel.start(f.dir,...f.args.slice(0,3));
+    return {...f,channel,calls,start};
+}
+test('follow fetches only bound status and result without publishing model text',async t=>{
+    const f=followFixture(t,(c,m)=>c.consume(m));
+    f.send('ci-bind',f.job);
+    const r=await f.start();
+    assert.equal(r.action,'VERIFIED');
+    assert.equal(r.testsExecuted,false);
+    assert.equal(r.production,'BLOCKED');
+    assert.equal(JSON.stringify(r).includes(f.result.result),false);
+    assert.deepEqual(f.calls.map(m=>m.params),['get_task_status','get_task_result'].map(name=>(
+        {name,arguments:{job_id:f.job.id}})));
+    assert.notEqual(f.calls[0].id,f.calls[1].id);
+    await assert.rejects(f.start(),/ALREADY_STARTED/);
+    assert.equal(f.channel.consume({id:'normal'}),false);
+});
+test('follow makes no calls without a binding or after revision drift',async t=>{
+    const f=followFixture(t,()=>{});
+    assert.equal((await f.start()).action,'MANUAL_RECONCILE');
+    const g=followFixture(t,()=>{});
+    g.send('ci-bind',g.job);
+    g.args[2]='d'.repeat(40);
+    assert.equal((await g.start()).action,'REVISION_CHANGED');
+    assert.equal(f.calls.length+g.calls.length,0);
+});
+test('follow stops on bad envelopes, foreign jobs, cancellation and conflicting results',async t=>{
+    for(const mode of ['error','extra','wrong','cancel','tool','oversize','mixed','early']){
+        const f=followFixture(t,(c,m,name,f)=>{
+            const r=m.result, text=v=>r.content[0].text=JSON.stringify(v);
+            if(mode==='error')m.error=null;
+            if(mode==='extra')r.content.push({});
+            if(mode==='wrong')text({...f.job,status:'succeeded',id:f.job.requestId});
+            if(mode==='cancel')text({...f.job,status:'cancelled'});
+            if(mode==='early')text(f.result);
+            if(mode==='tool'&&name==='get_task_result')text({...f.result,testsExecuted:true});
+            if(mode==='oversize')r.content[0].text=' '.repeat(131073);
+            if(mode==='mixed')r.structuredContent={};
+            c.consume(m);
+        });
+        f.send('ci-bind',f.job);
+        assert.equal((await f.start()).action,mode==='cancel'?'STOP_CANCELLED':'CONFLICT');
+        assert.equal(f.calls.length,mode==='tool'?2:1);
+        assert.equal(fs.readdirSync(f.dir).length,2);
+    }
+});
+test('follow swallows late private responses and stops on disconnect or timeout',async t=>{
+    for(const disconnect of [false,true]){
+        let late;
+        const f=followFixture(t,(c,m)=>{late=m;if(disconnect)c.close()},25);
+        f.send('ci-bind',f.job);
+        assert.equal((await f.start()).action,'CONFLICT');
+        assert.equal(f.channel.consume(late),true);
+        assert.equal(f.calls.length,1);
+        assert.equal(fs.readdirSync(f.dir).length,2);
+    }
+});
+test('follow polls the same running job and never records a foreign result',async t=>{
+    let count=0;
+    const f=followFixture(t,(c,m,name,f)=>{
+        if(++count===1)m.result.content[0].text=JSON.stringify(f.job);
+        if(name==='get_task_result')m.result.content[0].text=JSON.stringify({...f.result,id:f.job.requestId});
+        c.consume(m);
+    });
+    f.send('ci-bind',f.job);
+    assert.equal((await f.start()).action,'CONFLICT');
+    assert.deepEqual(f.calls.map(m=>m.params.name),['get_task_status','get_task_status','get_task_result']);
+    assert.equal(fs.readdirSync(f.dir).length,2);
+});

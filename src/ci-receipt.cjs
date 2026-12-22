@@ -205,15 +205,24 @@ function inspectSnapshot(dir,key,base,head,readJob) {
 }
 // Only a trusted local producer may publish snapshots. Never invoke a provider here.
 async function collect(dir,key,base,head,file,wait=require('node:timers/promises').setTimeout) {
+    if (!file || file==='-') return {action:'CONFLICT',checks:0,...safety};
+    return collectFrom(dir,key,base,head,()=>existing(file),wait);
+}
+
+// The trusted adapter supplies data only. No job ID is accepted from the caller.
+async function collectFrom(dir,key,base,head,read,wait=require('node:timers/promises').setTimeout) {
     const limit=30;
     let checks=0;
     const stop=action=>({action,checks,...safety});
     try {
-        if (!file || file==='-') return stop('CONFLICT');
+        let pinned;
         for (checks=1;checks<=limit;checks++) {
             const bound=recover(dir,key,base,head,'-');
             if (bound.action!=='GET_STATUS') return {...bound,checks};
-            const job=existing(file);
+            pinned ??= bound;
+            if (!equal(pinned,bound)) return stop('CONFLICT');
+            const job=await read(bound.jobId, snapshot=>
+                inspectSnapshot(dir,key,base,head,()=>snapshot).action);
             if (job!==undefined) {
                 const inspect=()=>inspectSnapshot(dir,key,base,head,()=>job);
                 let state=inspect();
@@ -230,4 +239,4 @@ async function collect(dir,key,base,head,file,wait=require('node:timers/promises
         }
     } catch { return stop('CONFLICT'); }
 }
-module.exports={reserve,fromFiles,recordFile,recover,collect};
+module.exports={reserve,fromFiles,recordFile,recover,collect,collectFrom};
