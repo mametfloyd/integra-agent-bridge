@@ -43,6 +43,7 @@ async function probe(){
     for(const name of ['index.html','styles.css'])
         fs.copyFileSync('/fixture/'+name,'/work/source/'+name);
     const artifacts=validateArtifacts('/work/source');
+    require('./src/pair-check.cjs').checkPair(...artifacts.map(x=>x.text));
     copyPair('/work/output',artifacts,()=>{
         assert.deepEqual(validateArtifacts('/work/output'),artifacts);
     });

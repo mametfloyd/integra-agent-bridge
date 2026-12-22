@@ -1,31 +1,31 @@
 {
   "schema": 1,
   "source": {
-    "id": "60f394cd-a2b9-4db6-9e4a-1bcd50762cf1",
-    "requestId": "b6f49600-a0f8-4cf5-aa30-c2847839fb51",
+    "id": "11133214-81a6-49dd-977d-4b9cf6728c9a",
+    "requestId": "52c3d254-6189-4e5a-b932-98df2f941a49",
     "project": "integra-agent-bridge",
     "base_sha": "eb320b3e9f282738c7013a6f1099589f5530d884",
     "head_sha": "f35e9b1d8e42d52d845b90505011d8d7ba15d828",
     "paths": [
       "src/github-approval-lab.cjs"
     ],
-    "packetSha256": "8035a5a2ea96f3c297a58ac29c5dfd7248f936ae879f9a78758b4aaca4172908",
-    "fingerprint": "e0a3a65dd7760c2ced60b95b51b4326dd37d6584d748677c9561ab61f1be5fd4",
+    "packetSha256": "3a584ae46e5100d4d16acddec9b9e4f61d6ccec456a0375147b1bfacc97ebcb9",
+    "fingerprint": "07135c94130c52e483a79224ea08707a47db078e5ab98d959dbfdde7dc630655",
     "execution": "antigravity-cli",
     "scope": "provided_git_blobs_only",
     "testsExecuted": false
   },
-  "reviewSha256": "c4b2247d948728e83bd6c206047fd4bd6705dbe8d1f0be6ed34cd4f645ec2e8b",
+  "reviewSha256": "e275f0a16f23af34f09f66dff66f49d6a2405b00489c88717c11c5cef919a10e",
   "files": {
     "index.html": {
-      "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Integra Lab</title>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main class=\"panel\">\n    <p class=\"eyebrow\">Integra Lab</p>\n    <h1>Review required</h1>\n    <p class=\"detail\">Offline status page for the review and approval boundary. No live dispatch or remote state is connected.</p>\n    <p class=\"badge\">Production blocked</p>\n  </main>\n</body>\n</html>\n",
-      "bytes": 516,
-      "sha256": "320eea56bcb40e3f113074dc227a085dc49c26ea9942fd22b531db064a7196a3"
+      "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <meta name=\"description\" content=\"Offline review status for Integra Lab\">\n  <title>Integra Lab</title>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main aria-labelledby=\"page-title\">\n    <p class=\"eyebrow\">Integra Lab</p>\n    <h1 id=\"page-title\">Review required</h1>\n    <p class=\"summary\">Offline status summary for this approval lab fixture.</p>\n    <section class=\"panel\" aria-label=\"Status\">\n      <div class=\"row\">\n        <span class=\"label\">Production gate</span>\n        <span class=\"badge\">Production blocked</span>\n      </div>\n      <div class=\"row\">\n        <span class=\"label\">Execution policy</span>\n        <span class=\"value\">Disabled</span>\n      </div>\n      <div class=\"row\">\n        <span class=\"label\">Dispatch authorization</span>\n        <span class=\"value\">Not granted</span>\n      </div>\n    </section>\n  </main>\n</body>\n</html>\n",
+      "bytes": 1009,
+      "sha256": "9d107d16f5f8f0d83b3b0464fcbb84fb1d11dd41a2efa2c77a434641f2dff14a"
     },
     "styles.css": {
-      "text": ":root {\n  color-scheme: dark;\n  --navy: #0b1628;\n  --panel: #12233d;\n  --line: #234066;\n  --text: #e8f1f5;\n  --muted: #a6bdd6;\n  --mint: #5eead4;\n  --mint-bg: #11383c;\n}\n\n* {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n  min-height: 100vh;\n  display: grid;\n  place-items: center;\n  padding: 1.5rem;\n  background: var(--navy);\n  color: var(--text);\n  font-family: system-ui, sans-serif;\n  line-height: 1.5;\n}\n\n.panel {\n  width: min(100%, 34rem);\n  padding: clamp(1.5rem, 4vw, 2.5rem);\n  background: var(--panel);\n  border: 1px solid var(--line);\n  border-radius: 1rem;\n}\n\n.eyebrow {\n  margin: 0 0 0.5rem;\n  color: var(--mint);\n  font-size: 0.875rem;\n  font-weight: 600;\n  letter-spacing: 0.08em;\n  text-transform: uppercase;\n}\n\nh1 {\n  margin: 0 0 1rem;\n  font-size: clamp(1.75rem, 5vw, 2.5rem);\n  line-height: 1.15;\n}\n\n.detail {\n  margin: 0 0 1.5rem;\n  color: var(--muted);\n}\n\n.badge {\n  display: inline-block;\n  margin: 0;\n  padding: 0.45rem 0.9rem;\n  border: 1px solid var(--mint);\n  border-radius: 999px;\n  background: var(--mint-bg);\n  color: var(--mint);\n  font-size: 0.9rem;\n  font-weight: 600;\n}\n\n@media (max-width: 480px) {\n  body { padding: 1rem; }\n  .panel { border-radius: 0.75rem; }\n}\n",
-      "bytes": 1201,
-      "sha256": "905c1137959bbb60fd45d6a77574ba8a9575b8105061eda90bb5eb73c826e5e9"
+      "text": ":root {\n  color-scheme: dark;\n  --navy-bg: #081226;\n  --navy-card: #10203d;\n  --navy-border: #203861;\n  --mint: #5ce6b8;\n  --text: #eaf2ff;\n  --muted: #a7b8d6;\n}\n\n* {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n  min-height: 100vh;\n  display: grid;\n  place-items: center;\n  padding: 1.5rem;\n  font-family: system-ui, sans-serif;\n  background: var(--navy-bg);\n  color: var(--text);\n}\n\nmain {\n  width: min(100%, 34rem);\n  padding: 2rem;\n  border: 1px solid var(--navy-border);\n  border-radius: 0.75rem;\n  background: var(--navy-card);\n}\n\n.eyebrow {\n  margin: 0 0 0.5rem;\n  color: var(--mint);\n  font-size: 0.875rem;\n  font-weight: 700;\n  letter-spacing: 0.08em;\n  text-transform: uppercase;\n}\n\nh1 {\n  margin: 0 0 0.75rem;\n  font-size: clamp(1.75rem, 5vw, 2.25rem);\n  line-height: 1.15;\n}\n\n.summary {\n  margin: 0 0 1.5rem;\n  color: var(--muted);\n  line-height: 1.5;\n}\n\n.panel {\n  border-top: 1px solid var(--navy-border);\n}\n\n.row {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: space-between;\n  align-items: center;\n  gap: 0.5rem;\n  padding: 0.875rem 0;\n  border-bottom: 1px solid var(--navy-border);\n}\n\n.label {\n  color: var(--muted);\n}\n\n.value {\n  font-weight: 600;\n}\n\n.badge {\n  padding: 0.25rem 0.625rem;\n  border: 1px solid var(--mint);\n  border-radius: 999px;\n  color: var(--mint);\n  font-size: 0.875rem;\n  font-weight: 700;\n}\n\n@media (max-width: 30rem) {\n  main {\n    padding: 1.25rem;\n  }\n\n  .row {\n    flex-direction: column;\n    align-items: flex-start;\n  }\n}\n",
+      "bytes": 1481,
+      "sha256": "92007574501e0af3bc2e521e5321f61d6bc6d6ba683d5f5c5cef28e1bfccf0f2"
     }
   },
   "retryAuthorized": false,

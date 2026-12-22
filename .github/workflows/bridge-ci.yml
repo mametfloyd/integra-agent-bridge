@@ -47,7 +47,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Test recovery on Windows using synthetic jobs
-        run: node --test --test-reporter=tap tests/ci-receipt.test.cjs tests/artifact-read.test.cjs tests/artifact-copy.test.cjs tests/artifact-recovery.test.cjs
+        run: node --test --test-reporter=tap tests/ci-receipt.test.cjs tests/artifact-read.test.cjs tests/artifact-copy.test.cjs tests/artifact-recovery.test.cjs tests/pair-repair.test.cjs
       - name: Diagnose a stopped lab process on Windows
         run: node --test --test-reporter=tap --test-name-pattern="abrupt process exit|diagnosis rechecks|existing manifest alone" tests/implementation.test.cjs
   offline-lab:
@@ -68,3 +68,18 @@ jobs:
         run: python3 -I -B ci/check-pair.py
       - name: Verify offline static worker and process cleanup
         run: python3 -I -B ci/offline-lab.py
+  production-readiness:
+    needs: [regression, windows-receipts, offline-lab]
+    if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build reproducible bridge source candidate
+        run: python3 -I -B ci/production-stage.py "$RUNNER_TEMP/bridge-source.zip"
+      - name: Record readiness scope
+        run: echo 'PRODUCTION_REVIEW_OPEN deployment=BLOCKED live_agent=false' >> "$GITHUB_STEP_SUMMARY"

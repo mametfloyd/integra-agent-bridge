@@ -15,8 +15,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ('implementation', 'artifact-copy', 'artifact-recovery', 'github-observation',
-           'github-readonly', 'tasks', 'workspaces', 'projects')
-PAIR_PIN = '2fe0f4ad5efb0020ffdce89c23d4c35ae5a285b11cb41c4781d8d0a034146a15'
+           'github-readonly', 'tasks', 'workspaces', 'projects', 'pair-check')
+PAIR_PIN = '4b4ee49aa087113de235974d0a29234193dd938e8cd33b3654013a48c1ff5b34'
 PAIR_NAMES = ('index.html', 'styles.css')
 
 
