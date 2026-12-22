@@ -57,10 +57,13 @@ test('retry budget spans runs and survives partial writes',t=>{
     const second={...infra,attempt:2};
     assert.throws(()=>reserve(dir,{...pin,attempt:2},second,[],second,'-'),/NOT_ELIGIBLE/);
 });
-test('receipt store rejects linked directories',{skip:process.platform==='win32'},t=>{
+test('receipt store rejects linked directories',t=>{
     const {home,pin,dir,obs}=fixture(t);
-    fs.symlinkSync(home,dir);
+    const target=path.join(home,'target');
+    fs.mkdirSync(target,{mode:0o700});
+    fs.symlinkSync(target,dir,process.platform==='win32'?'junction':'dir');
     assert.throws(()=>reserve(dir,pin,obs,[],obs,source),/STORE_UNAVAILABLE/);
+    assert.deepEqual(fs.readdirSync(target),[]);
 });
 test('concurrent independent CLI processes produce exactly one request',async t=>{
     const {home,dir,pin,obs}=fixture(t);
