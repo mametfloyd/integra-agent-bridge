@@ -56,10 +56,7 @@ function validateArtifacts(dir){
   if(JSON.stringify(fs.readdirSync(dir).sort())!==JSON.stringify(files))throw Error('ARTIFACT_SCOPE_MISMATCH');
   const result=files.map(name=>{const content=readFile(path.join(dir,name));const text=content.toString('utf8');if(text.includes('INTEGRA_STAGE_PLACEHOLDER'))throw Error('STAGE_PLACEHOLDER_REMAINS');if(!text.trim()||text.includes('\u0000')||text.includes('\ufffd'))throw Error('INVALID_ARTIFACT_TEXT');return {name,content,text,sha256:sha(content),bytes:content.length};});
   const [html,css]=result.map(x=>x.text);
-  // These are intentionally limited static smoke checks, NOT a sanitizer or full accessibility test.
-  if(!/<!doctype\s+html\s*>/i.test(html)||!/<html\b/i.test(html)||!/<meta\b[^>]*name\s*=\s*["']viewport["']/i.test(html)||!/<link\b[^>]*href\s*=\s*["'](?:\.\/)?styles\.css["']/i.test(html)||!/<main\b/i.test(html)||!/<h1\b/i.test(html)||!/<\/html\s*>/i.test(html))throw Error('HTML_SMOKE_CHECK_FAILED');
-  if(!/\{[^}]+\}/.test(css))throw Error('CSS_SMOKE_CHECK_FAILED');
-  if(/<\s*(?:script|iframe|object|embed|base|form)\b|\bon[a-z]+\s*=|\b(?:javascript|data|https?|file):|(?:src|href)\s*=\s*["']\s*\/\//i.test(html)||/@import\b|url\s*\(/i.test(css))throw Error('UNSUPPORTED_ACTIVE_OR_EXTERNAL_CONTENT');
+  require('./pair-check.cjs').validateStatic(html,css);
   return result;
 }
 async function liveRunner(){throw Error('LIVE_EXECUTION_DISABLED');}

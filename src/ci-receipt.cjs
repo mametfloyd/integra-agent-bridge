@@ -325,4 +325,8 @@ function preparePair(ack,job){
     if(name||Object.keys(files).length!==2)fail('PAIR_INCOMPLETE');
     return {schema:1,source,reviewSha256,files,...safety};
 }
-module.exports={preparePair,reserve,fromFiles,recordFile,recover,collect,collectFrom,brief};
+function saveRepair(dir,name,value){
+    if(!/^[a-f0-9]{64}-[12]-(request|ack|outcome)[.]json$/.test(name))fail('REPAIR_KEY');
+    return publish(dir,name,value);
+}
+module.exports={saveRepair,preparePair,reserve,fromFiles,recordFile,recover,collect,collectFrom,brief};
