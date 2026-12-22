@@ -374,3 +374,59 @@ test('follow polls the same running job and never records a foreign result',asyn
     assert.deepEqual(f.calls.map(m=>m.params.name),['get_task_status','get_task_status','get_task_result']);
     assert.equal(fs.readdirSync(f.dir).length,2);
 });
+
+const fields={cause:'possible cause',fix:'proposed fix',test:'suggested test',uncertainty:'unknown'};
+function compact(t,text){
+    const f=inbox(t);
+    const result={...f.result,result:text};
+    f.put(result);
+    f.send('ci-bind',f.job);
+    const read=()=>require('../src/ci-receipt.cjs').brief(f.dir,...f.args);
+    return {...f,read,result};
+}
+test('compact requests keep one file and old RC15 tickets remain valid',t=>{
+    const f=linked(t);
+    const r=f.ticket.request;
+    assert.ok(Buffer.byteLength(r.instructions)<200);
+    assert.deepEqual(r.paths,[source]);
+    r.instructions='Static review only. A test failure was reported for this revision, possibly in a historical replay. Review the supplied file including schema validation, propose a minimal fix and a regression test as text. State uncertainty. Do not execute code or change files.';
+    fs.writeFileSync(path.join(f.dir,f.ticket.key+'.json'),JSON.stringify(f.ticket));
+    assert.equal(f.send('ci-bind',f.job).status,'JOB_BOUND');
+});
+test('brief requires recorded digest, exact revision and immutable response',t=>{
+    const f=compact(t,JSON.stringify(fields));
+    assert.equal(f.read().action,'NOT_VERIFIED');
+    f.send('ci-record',f.result);
+    const r=f.read();
+    assert.deepEqual(r.untrustedReview,fields);
+    assert.equal(r.testsExecuted,false);
+    assert.equal(r.dispatchAuthorized,false);
+    assert.equal(r.production,'BLOCKED');
+    f.put({...f.result,result:JSON.stringify({...fields,fix:'modified'})});
+    assert.equal(f.read().action,'NOT_VERIFIED');
+    f.put(f.result);
+    f.args[1]='9'.repeat(40);
+    assert.equal(f.read().action,'NOT_VERIFIED');
+});
+test('brief never emits raw or partial text for unsupported reviews',t=>{
+    for(const v of ['private','x'.repeat(4097),null,[],{...fields,extra:1},{...fields,test:false},
+        {...fields,fix:' '},{...fields,cause:'x'.repeat(201)},{...fields,test:'x\u202ey'}]){
+        const f=compact(t,typeof v==='string'?v:JSON.stringify(v));
+        f.send('ci-record',f.result);
+        const r=f.read();
+        assert.equal(r.action,'MANUAL_REVIEW');
+        assert.equal(r.untrustedReview,undefined);
+        assert.equal(JSON.stringify(r).includes('private'),false);
+    }
+});
+test('Markdown index shows only matching locations and severity, never the prose',t=>{
+    const heading='1. **`'+source+':10-12`, `21` — Medium — private heading**';
+    for(const line of [heading,heading.replace(source,'src/wrong.cjs'),heading.replace('10-12','12-10'),heading.replace('Medium','Other')]){
+        const f=compact(t,'### Findings\n'+line+'\n'+'private'.repeat(800));
+        f.send('ci-record',f.result);
+        const r=f.read();
+        assert.equal(r.action,'MANUAL_REVIEW');
+        assert.equal(JSON.stringify(r).includes('private'),false);
+        assert.deepEqual(r.untrustedIndex,line===heading?[{severity:'Medium',ranges:['10-12','21']}]:undefined);
+    }
+});
