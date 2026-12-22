@@ -23,4 +23,14 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Run bridge and worker tests with socket restrictions
+        id: suite
         run: python3 -I -B ci/regression.py
+      - name: Classify PR test result
+        if: "!cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id && steps.suite.outcome != 'skipped'"
+        env:
+          CI_PR: ${{ github.event.number }}
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD: ${{ github.event.pull_request.head.sha }}
+          CI_OUTCOME: ${{ steps.suite.outcome }}
+          CI_FAILURE: ${{ steps.suite.outputs.failure_class }}
+        run: node ci/report.cjs

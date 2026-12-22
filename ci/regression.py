@@ -42,7 +42,14 @@ def probe():
                 raise
 
 
+def report_failure(output):
+    if output:
+        with open(output, 'a', encoding='utf-8') as stream:
+            stream.write('failure_class=test\n')
+
+
 def run():
+    output = os.environ.get('GITHUB_OUTPUT')
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(PATH=os.environ['PATH'], HOME=tmp, TMPDIR=tmp, LC_ALL='C',
                    GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
@@ -55,7 +62,7 @@ def run():
         subprocess.run(child + ['probe'], check=True, timeout=10)
         print('Socket checks passed in parent and child', flush=True)
         tests = sorted(str(f.relative_to(ROOT)) for f in (ROOT / 'tests').glob('*.test.cjs'))
-        if len(tests) < 20:
+        if len(tests) < 21:
             raise RuntimeError('incomplete Node suite')
         proc = subprocess.run(['node', '--test', '--test-concurrency=3', '--test-reporter=tap',
                                *tests], cwd=ROOT, capture_output=True, timeout=320)
@@ -65,11 +72,16 @@ def run():
         if (proc.returncode or int(stats.get('pass', '0')) < 241 or
                 stats['pass'] != stats.get('tests') or
                 any(stats.get(k) != '0' for k in ('fail', 'skipped', 'cancelled', 'todo'))):
+            if int(stats.get('fail', '0')) > 0:
+                report_failure(output)
             for line in tap.splitlines():
                 if line.startswith('not ok '):
                     print(ascii(line[:180]), flush=True)
             raise RuntimeError('Node suite failed or incomplete')
-        subprocess.run(child + ['worker'], cwd=ROOT / 'worker', check=True, timeout=90)
+        worker = subprocess.run(child + ['worker'], cwd=ROOT / 'worker', timeout=90)
+        if worker.returncode == 12:
+            report_failure(output)
+        worker.check_returncode()
 
 
 if __name__ == '__main__':
@@ -80,6 +92,8 @@ if __name__ == '__main__':
         sys.path.insert(0, str(ROOT / 'worker'))
         suite = unittest.defaultTestLoader.loadTestsFromNames(['test_job_store', 'test_lifecycle_status'])
         result = unittest.TextTestRunner().run(suite)
+        if result.failures or result.errors:
+            raise SystemExit(12)
         if result.testsRun < 19 or not result.wasSuccessful() or result.skipped:
             raise SystemExit('worker tests failed or incomplete')
     elif len(sys.argv) == 1:

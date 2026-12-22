@@ -40,7 +40,12 @@ async function main() {
         else throw Error('Usage: bridge task list | task create PROJECT_ID SPEC_JSON | task status TASK_ID | task approve-plan TASK_ID SHA256 | task prepare TASK_ID SHA256 --approve-lab-worktree | task workspace TASK_ID | task implement TASK_ID SHA256 --approve-lab-implementation | task implementation TASK_ID | task review TASK_ID | task review-decide TASK_ID REVIEW_SHA256 REVIEW_JSON --approve-review-decision');
     } else if (cmd === 'github') {
         const [, action, projectId, base, head] = args;
-        if (action === 'inspect' && args.length === 3) result = github.inspect(root,projectId);
+        if (action === 'ci-decision' && args.length === 5) {
+            const input = args.slice(2).map(file => observations.readSafeJson(file,'CI').value);
+            result = require('./ci-decision.cjs').decideCI(...input);
+            if (result.decision !== 'SUCCESS') process.exitCode = 1;
+        }
+        else if (action === 'inspect' && args.length === 3) result = github.inspect(root,projectId);
         else if (action === 'review-plan' && args.length === 5) result = github.plan(root,projectId,base,head);
         else if (action === 'reconcile' && args.length === 4) result = observations.reconcileFile(root,projectId,base);
         else if (action === 'review-evidence' && args.length === 5) result = githubEvidence.snapshot(root,projectId,base,head);
@@ -48,7 +53,7 @@ async function main() {
         else if (action === 'dispatch-draft' && args.length === 7) result = githubDispatch.draft(root,projectId,base,head,args[5],args[6]);
         else if (action === 'approval-lab-init' && args.length === 5 && args[4] === '--approve-synthetic-lab') result = approvalLab.init(root,projectId,base);
         else if (action === 'approval-lab-consume' && args.length === 11 && args[10] === '--approve-synthetic-lab') result = approvalLab.consume(root,projectId,base,head,args[5],args[6],args[7],args[8],args[9]);
-        else throw Error('Usage: bridge github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA | github reconcile PROJECT_ID OBSERVATION_JSON | github review-evidence PROJECT_ID OBSERVATION_JSON CRITERIA_JSON | github review-check PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON | github dispatch-draft PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON | github approval-lab-init PIN PUBLIC_KEY_JSON --approve-synthetic-lab | github approval-lab-consume PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON APPROVAL_JSON PUBLIC_KEY_JSON PIN --approve-synthetic-lab');
+        else throw Error('Usage: bridge github ci-decision PIN_JSON OBSERVATION_JSON HISTORY_JSON | github inspect PROJECT_ID | github review-plan PROJECT_ID BASE_SHA HEAD_SHA | github reconcile PROJECT_ID OBSERVATION_JSON | github review-evidence PROJECT_ID OBSERVATION_JSON CRITERIA_JSON | github review-check PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON | github dispatch-draft PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON | github approval-lab-init PIN PUBLIC_KEY_JSON --approve-synthetic-lab | github approval-lab-consume PROJECT_ID OBSERVATION_JSON CRITERIA_JSON REVIEW_JSON PROPOSAL_JSON APPROVAL_JSON PUBLIC_KEY_JSON PIN --approve-synthetic-lab');
     } else if (cmd === 'project') {
         const [, action, projectId, repository] = args;
         if (action === 'list' && args.length === 2) result = projects.list(root);
