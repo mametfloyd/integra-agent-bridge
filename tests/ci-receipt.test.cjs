@@ -89,3 +89,77 @@ test('failed sync never publishes an incomplete ticket or erases a prior one',t=
     assert.deepEqual(fs.readdirSync(dir),[]);
     assert.equal(reserve(dir,pin,obs,[],obs,source).status,'RESERVED');
 });
+
+function linked(t){
+    const {dir,home,pin,obs}=fixture(t);
+    const {ticket}=reserve(dir,pin,obs,[],obs,source);
+    const job={id:'4a5ad09e-0000-4000-8000-000000000001',requestId:ticket.request.request_id,
+        project:'integra-agent-bridge',base_sha:pin.base,head_sha:pin.head,paths:[source],
+        packetSha256:'1'.repeat(64),fingerprint:'2'.repeat(64),execution:'antigravity-cli',
+        scope:'provided_git_blobs_only',testsExecuted:false,status:'running'};
+    const summary={schemaVersion:1,initEvents:1,resultEvents:1,toolActivityObserved:false,
+        toolStepEvents:0,permissionModes:['strict'],alwaysProceedObserved:false};
+    const result={...job,status:'succeeded',cliExitCode:0,diagnosticsPresent:false,
+        executionSummary:summary,result:'private model text - not for output'};
+    const file=path.join(home,'input.json');
+    function send(action,data){
+        fs.writeFileSync(file,JSON.stringify(data));
+        return require('../src/ci-receipt.cjs').recordFile(dir,ticket.key,action,file);
+    }
+    return {dir,job,summary,result,ticket,send};
+}
+test('job binding and review are idempotent across repeated deliveries',t=>{
+    const {dir,job,result,send}=linked(t);
+    assert.throws(()=>send('ci-record',result),/CI_JOB_FILE_INVALID/);
+    for (const [action,data] of [['ci-bind',job],['ci-record',result]]) {
+        const r=send(action,data);
+        assert.equal(r.reused,false);
+        assert.equal(r.jobId,job.id);
+        assert.equal(r.requestId,job.requestId);
+        assert.equal(r.production,'BLOCKED');
+        assert.equal(r.dispatchAuthorized,false);
+        assert.equal(send(action,data).reused,true);
+    }
+    assert.throws(()=>send('ci-record',{...result,result:'different'}),/CONFLICT/);
+    assert.equal(fs.readdirSync(dir).length,3);
+    for (const name of fs.readdirSync(dir))
+        assert.equal(fs.readFileSync(path.join(dir,name),'utf8').includes(result.result),false);
+});
+test('source, job and packet changes are rejected without overwriting state',t=>{
+    const {dir,job,result,send}=linked(t);
+    for(const patch of [{requestId:job.id},{project:'other'},{head_sha:job.base_sha},
+        {base_sha:job.head_sha},{paths:[source,'extra']},{testsExecuted:true},
+        {scope:'unrestricted'},{status:'failed'},{id:'../bad'}])
+        assert.throws(()=>send('ci-bind',{...job,...patch}),/CI_RECEIPT_JOB/);
+    send('ci-bind',job);
+    for(const patch of [{id:job.requestId},{packetSha256:'9'.repeat(64)},{fingerprint:'8'.repeat(64)}]){
+        assert.throws(()=>send('ci-bind',{...job,...patch}),/CONFLICT/);
+        assert.throws(()=>send('ci-record',{...result,...patch}),/CONFLICT/);
+    }
+    assert.equal(fs.readdirSync(dir).length,2);
+});
+test('only successful strict text-only reviews can be recorded',t=>{
+    const {job,summary,result,send}=linked(t);
+    send('ci-bind',job);
+    for(const patch of [{status:'running'},{cliExitCode:1},{diagnosticsPresent:true},
+        {result:' '},{result:'a'.repeat(98305)},{executionSummary:null},
+        ...[{toolStepEvents:1},{toolActivityObserved:true},{permissionModes:['other']},
+            {alwaysProceedObserved:true},{resultEvents:2}].map(v=>({executionSummary:{...summary,...v}}))])
+        assert.throws(()=>send('ci-record',{...result,...patch}),/REVIEW_POLICY/);
+    assert.equal(send('ci-record',result).testsExecuted,false);
+});
+test('changed review instructions fail closed',t=>{
+    const {dir,job,ticket,send}=linked(t);
+    ticket.request.instructions='untrusted';
+    fs.writeFileSync(path.join(dir,ticket.key+'.json'),JSON.stringify(ticket));
+    assert.throws(()=>send('ci-bind',job),/TICKET/);
+});
+
+test('existing RC11 ticket still binds without rewriting the original request',t=>{
+    const {dir,job,ticket,send}=linked(t);
+    const f=path.join(dir,ticket.key+'.json');
+    ticket.request.instructions='Static review only. CI reported a test failure. Review the supplied diff for a possible cause and propose a minimal fix and regression test as text. If evidence is insufficient, say so. Do not execute code or change files.';
+    fs.writeFileSync(f,JSON.stringify(ticket));
+    assert.equal(send('ci-bind',job).requestId,ticket.request.request_id);
+    assert.deepEqual(JSON.parse(fs.readFileSync(f)),ticket);
+});

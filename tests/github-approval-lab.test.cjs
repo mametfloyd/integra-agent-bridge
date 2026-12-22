@@ -344,3 +344,19 @@ test('lab rejects re-signed diagnostic networkVerdict field and leaves only trus
     assert.throws(f.run,/SCHEMA_INVALID/);
     assert.deepEqual(fs.readdirSync(path.join(f.root,'approval-lab')),['trust.json']);
 });
+
+test('malformed trust records fail schema validation before value checks',t=>{
+    const f=approval(t);f.init();
+    const dir=path.join(f.root,'approval-lab'),file=path.join(dir,'trust.json');
+    const trust=JSON.parse(fs.readFileSync(file,'utf8'));
+    const {operatorKeySha256,...missingKey}=trust;
+    for (const record of [null,{},[],missingKey,{...trust,scope:'wrong',extra:true}]) {
+        f.write(file,record);
+        assert.throws(f.run,/^Error: APPROVAL_LAB_SCHEMA_INVALID$/);
+    }
+    for (const record of [{...trust,scope:'wrong'},{...trust,operatorKeySha256:'0'.repeat(64)}]) {
+        f.write(file,record);
+        assert.throws(f.run,/^Error: APPROVAL_LAB_TRUST_MISMATCH$/);
+    }
+    assert.deepEqual(fs.readdirSync(dir),['trust.json']);
+});

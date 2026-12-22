@@ -12,7 +12,9 @@ const safety = Object.freeze({retryAuthorized:false,dispatchAuthorized:false,
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 function fail(code) { throw Error('CI_RECEIPT_'+code); }
 
-function prepare(pin, obs, history, latest, source, now) {
+const legacyInstructions = 'Static review only. CI reported a test failure. Review the supplied diff for a possible cause and propose a minimal fix and regression test as text. If evidence is insufficient, say so. Do not execute code or change files.';
+const instructions = 'Static review only. A test failure was reported for this revision, possibly in a historical replay. Review the supplied file including schema validation, propose a minimal fix and a regression test as text. State uncertainty. Do not execute code or change files.';
+function prepare(pin, obs, history, latest, source, now, requestId=crypto.randomUUID()) {
     const first = decideCI(pin,obs,history,now);
     const current = decideCI(pin,latest,history,now);
     if (!['REPAIR_REVIEW','RETRY_ELIGIBLE'].includes(first.decision)) fail('NOT_ELIGIBLE');
@@ -29,9 +31,9 @@ function prepare(pin, obs, history, latest, source, now) {
     };
     if (!review) return {...ticket,nextAttempt:2};
     return {...ticket,request:{
-        request_id:crypto.randomUUID(),project:'integra-agent-bridge',
+        request_id:requestId,project:'integra-agent-bridge',
         base_sha:pin.base,head_sha:pin.head,paths:[source],
-        instructions:'Static review only. CI reported a test failure. Review the supplied diff for a possible cause and propose a minimal fix and regression test as text. If evidence is insufficient, say so. Do not execute code or change files.'
+        instructions
     }};
 }
 
@@ -43,27 +45,37 @@ function syncDirectory(dir) {
 
 function reserve(dir, pin, obs, history, latest, source, now=Date.now()) {
     const ticket = prepare(pin,obs,history,latest,source,now);
-    const file = path.join(dir,ticket.key+'.json');
+    if (!publish(dir,ticket.key+'.json',ticket))
+        return {status:'ALREADY_RESERVED',key:ticket.key,...safety};
+    return {status:'RESERVED',ticket,...safety};
+}
+
+function checkDir(dir) {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || path.relative(path.resolve(dir),fs.realpathSync(dir)) !== '' ||
+        (process.platform !== 'win32' && (st.uid !== process.getuid() || (st.mode & 0o077)))) fail('DIRECTORY');
+}
+
+function publish(dir, name, value) {
+    const file = path.join(dir,name);
     try {
         try { fs.mkdirSync(dir,{mode:0o700}); syncDirectory(path.dirname(dir)); }
         catch (e) { if (e.code !== 'EEXIST') throw e; }
-        const st = fs.lstatSync(dir);
-        if (!st.isDirectory() || path.relative(path.resolve(dir),fs.realpathSync(dir)) !== '' ||
-            (process.platform !== 'win32' && (st.uid !== process.getuid() || (st.mode & 0o077)))) fail('DIRECTORY');
+        checkDir(dir);
         // Publish a complete inode once. Never rename over a prior reservation.
         const tmp = path.join(dir,crypto.randomUUID()+'.tmp');
         const fd = fs.openSync(tmp,'wx',0o600);
         try {
-            try { fs.writeFileSync(fd,JSON.stringify(ticket)+'\n'); fs.fsyncSync(fd); }
+            try { fs.writeFileSync(fd,JSON.stringify(value)+'\n'); fs.fsyncSync(fd); }
             finally { fs.closeSync(fd); }
             try { fs.linkSync(tmp,file); }
             catch (e) {
                 if (e.code !== 'EEXIST') throw e;
-                return {status:'ALREADY_RESERVED',key:ticket.key,...safety};
+                return false;
             }
         } finally { fs.unlinkSync(tmp); }
         syncDirectory(dir);
-        return {status:'RESERVED',ticket,...safety};
+        return true;
     } catch { fail('STORE_UNAVAILABLE'); }
 }
 
@@ -71,4 +83,71 @@ function fromFiles(dir, files, source) {
     const input=files.map(f=>readSafeJson(f,'CI').value);
     return reserve(dir,...input,source);
 }
-module.exports={reserve,fromFiles};
+// Local correlation only. This does not authenticate a caller or a JSON file.
+const uuid = v => typeof v === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(v);
+const digest = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const equal = require('node:util').isDeepStrictEqual;
+
+function ticketAt(dir,key) {
+    if (!digest(key)) fail('KEY');
+    checkDir(dir);
+    const t=readSafeJson(path.join(dir,key+'.json'),'CI_TICKET').value;
+    if (!t || t.key!==key || !uuid(t.request?.request_id)) fail('TICKET');
+    const {repo,repoId,workflowId,pr,base,head,run,attempt,observedAt}=t;
+    const pin={repo,repoId,workflowId,pr,base,head,run,attempt};
+    const obs={...pin,headRepoId:repoId,event:'pull_request',state:'open',
+        baseRef:'main',observedAt,status:'completed',conclusion:'failure',failureClass:'test'};
+    const expected=prepare(pin,obs,[],obs,t.request.paths?.[0],observedAt,t.request.request_id);
+    if (t.request.instructions === legacyInstructions) expected.request.instructions=legacyInstructions;
+    if (!equal(t,expected)) fail('TICKET');
+    return t;
+}
+
+function bindFields(t,job) {
+    const r=t.request;
+    if (!job || !uuid(job.id) || job.requestId!==r.request_id || job.project!==r.project ||
+        job.base_sha!==t.base || job.head_sha!==t.head || !equal(job.paths,r.paths) ||
+        !digest(job.packetSha256) || !digest(job.fingerprint) ||
+        job.execution!=='antigravity-cli' || job.scope!=='provided_git_blobs_only' ||
+        job.testsExecuted!==false) fail('JOB_MISMATCH');
+    return {schema:1,key:t.key,ticketDigest:hash(JSON.stringify(t)),requestId:r.request_id,
+        jobId:job.id,packetSha256:job.packetSha256,fingerprint:job.fingerprint,...safety};
+}
+
+function record(dir,key,action,job) {
+    const t=ticketAt(dir,key);
+    const binding=bindFields(t,job);
+    const link=key+'.job.json';
+    function save(name,data) {
+        if (publish(dir,name,data)) return false;
+        if (!equal(readSafeJson(path.join(dir,name),'CI_RECORD').value,data)) fail('CONFLICT');
+        return true;
+    }
+    if (action==='ci-bind') {
+        if (!['queued','running','succeeded'].includes(job.status)) fail('JOB_STATE');
+        const reused=save(link,binding);
+        return {status:'JOB_BOUND',reused,...binding};
+    }
+    if (action!=='ci-record') fail('ACTION');
+    if (!equal(readSafeJson(path.join(dir,link),'CI_JOB').value,binding)) fail('JOB_CONFLICT');
+    const x=job.executionSummary;
+    if (job.status!=='succeeded' || job.cliExitCode!==0 || job.diagnosticsPresent!==false ||
+        !x || x.schemaVersion!==1 || x.initEvents!==1 || x.resultEvents!==1 ||
+        x.toolActivityObserved!==false || x.toolStepEvents!==0 ||
+        !equal(x.permissionModes,['strict']) || x.alwaysProceedObserved!==false ||
+        typeof job.result!=='string' || !job.result.trim() || Buffer.byteLength(job.result)>98304)
+        fail('REVIEW_POLICY');
+    const summary={...binding,status:'STATIC_REVIEW_RECORDED',testsExecuted:false,
+        reviewSha256:hash(job.result),reviewBytes:Buffer.byteLength(job.result)};
+    const reused=save(key+'.review.json',summary);
+    return {...summary,reused};
+}
+
+function recordFile(dir,key,action,file) {
+    try { return record(dir,key,action,readSafeJson(file,'CI_MCP').value); }
+    catch (err) {
+        if (/^CI_[A-Z_]+$/.test(err.message)) throw err;
+        fail('UNAVAILABLE');
+    }
+}
+module.exports={reserve,fromFiles,recordFile};

@@ -157,8 +157,10 @@ function consume(root,id,observation,criteria,review,proposal,approval,keyFile,p
     const loc=location(root),trustId=trustAccess(root,loc);
     const k=key(pin,keyFile);
     const original=readEvidenceInput(loc.trust),trust=original.value;
-    if(trust?.schemaVersion!==2||trust.scope!==scope||trust.operatorKeySha256!==pin)fail('TRUST_MISMATCH');
+    // Preserve the legacy v1 rejection code, including records without ledgerId.
+    if(trust?.schemaVersion===1)fail('TRUST_MISMATCH');
     shape(trust,'ledgerId operatorKeySha256 schemaVersion scope');
+    if(trust.schemaVersion!==2||trust.scope!==scope||trust.operatorKeySha256!==pin)fail('TRUST_MISMATCH');
     const ledgerId=hash(trust.ledgerId);
     const env=draft(root,id,observation,criteria,review,proposal);
     const a=readEvidenceInput(approval);
