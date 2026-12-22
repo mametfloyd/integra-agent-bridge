@@ -34,3 +34,11 @@ Receipts live under ~/.integra-ci-receipts-v1 on a local filesystem supporting h
 4. A matching delivery can be recorded again without another submission. The ledger records job identity, packet metadata, the UTF-8 review digest and byte count. No generated code, model text or credentials are stored in these records. An earlier RC11 fixed prompt remains acceptable. A corrupt or conflicting record blocks replacement.
 
 These commands correlate supplied JSON, not authenticate the provider. Use trusted connector responses directly and protect the operator directory. Model text must stay untrusted. A recorded review does not establish test success, authorize repair, merge, rerun, or dispatch, or allow production access. The CLI does not initiate network calls or install a background worker.
+
+## RC13 restart recovery
+
+Run `node src/cli.cjs github ci-recover KEY BASE_SHA HEAD_SHA JOB_JSON_OR_DASH` using a trusted checkout and the original operator's ledger. Recheck the current PR base and head through a trusted source. Supply both full SHAs. For a historical replay use the historical pair in an isolated profile only.
+
+Start with a dash. GET_STATUS returns the bound job ID for get_task_status. Pass the structured status response as a private UTF-8 JSON file. POLL means wait and check the same job again. GET_RESULT requires get_task_result for that job. Pass the returned JSON through ci-recover again. RECORD_RESULT means the strict payload matches a binding but the review is not recorded yet. After verifying the source, use ci-record with that file and check again. VERIFIED means the result digest and metadata match the stored record. Only VERIFIED exits with code 0. Remove private response files when done.
+
+Stop on REVISION_CHANGED, STOP_CANCELLED, MANUAL_RECONCILE or CONFLICT. Missing acknowledgments cannot prove that a request was never submitted. Reconcile against operator records before any action. Do not delete receipts or resubmit automatically. Even VERIFIED cannot prove that tests passed or authorize dispatch. Recovery performs no network calls or ledger writes and cannot authenticate caller-provided metadata. Recheck repository identity, branch and job state before relying on its output.

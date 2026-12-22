@@ -130,6 +130,12 @@ function record(dir,key,action,job) {
     }
     if (action!=='ci-record') fail('ACTION');
     if (!equal(readSafeJson(path.join(dir,link),'CI_JOB').value,binding)) fail('JOB_CONFLICT');
+    const summary=reviewSummary(binding,job);
+    const reused=save(key+'.review.json',summary);
+    return {...summary,reused};
+}
+
+function reviewSummary(binding,job) {
     const x=job.executionSummary;
     if (job.status!=='succeeded' || job.cliExitCode!==0 || job.diagnosticsPresent!==false ||
         !x || x.schemaVersion!==1 || x.initEvents!==1 || x.resultEvents!==1 ||
@@ -137,10 +143,8 @@ function record(dir,key,action,job) {
         !equal(x.permissionModes,['strict']) || x.alwaysProceedObserved!==false ||
         typeof job.result!=='string' || !job.result.trim() || Buffer.byteLength(job.result)>98304)
         fail('REVIEW_POLICY');
-    const summary={...binding,status:'STATIC_REVIEW_RECORDED',testsExecuted:false,
+    return {...binding,status:'STATIC_REVIEW_RECORDED',testsExecuted:false,
         reviewSha256:hash(job.result),reviewBytes:Buffer.byteLength(job.result)};
-    const reused=save(key+'.review.json',summary);
-    return {...summary,reused};
 }
 
 function recordFile(dir,key,action,file) {
@@ -150,4 +154,49 @@ function recordFile(dir,key,action,file) {
         fail('UNAVAILABLE');
     }
 }
-module.exports={reserve,fromFiles,recordFile};
+// Recovery is advisory. A missing acknowledgment never means the job was not sent.
+function existing(file) {
+    try { fs.lstatSync(file); }
+    catch (e) { if (e.code==='ENOENT') return undefined; throw e; }
+    return readSafeJson(file,'CI_LEDGER').value;
+}
+
+function recover(dir,key,base,head,file) {
+    const stop = action => ({action,...safety});
+    try {
+        const t=ticketAt(dir,key);
+        if (t.base!==base || t.head!==head) return stop('REVISION_CHANGED');
+        const binding=existing(path.join(dir,key+'.job.json'));
+        const review=existing(path.join(dir,key+'.review.json'));
+        if (binding===undefined)
+            return stop(review===undefined?'MANUAL_RECONCILE':'CONFLICT');
+        if (!binding || !uuid(binding.jobId) || !digest(binding.packetSha256) ||
+            !digest(binding.fingerprint)) return stop('CONFLICT');
+        const expected={schema:1,key,ticketDigest:hash(JSON.stringify(t)),
+            requestId:t.request.request_id,jobId:binding.jobId,
+            packetSha256:binding.packetSha256,fingerprint:binding.fingerprint,...safety};
+        if (!equal(binding,expected)) return stop('CONFLICT');
+        if (review!==undefined && (!review || !digest(review.reviewSha256) ||
+            !Number.isSafeInteger(review.reviewBytes) || review.reviewBytes<1 ||
+            review.reviewBytes>98304 || !equal(review,{...expected,
+                status:'STATIC_REVIEW_RECORDED',testsExecuted:false,
+                reviewSha256:review.reviewSha256,reviewBytes:review.reviewBytes})))
+            return stop('CONFLICT');
+        const advise = action => ({...stop(action),jobId:binding.jobId,requestId:binding.requestId});
+        if (file==='-') return advise('GET_STATUS');
+        const job=readSafeJson(file,'CI_MCP').value;
+        if (!equal(bindFields(t,job),binding)) return stop('CONFLICT');
+        if (job.status!=='succeeded') {
+            if (review!==undefined || Object.hasOwn(job,'result')) return stop('CONFLICT');
+            if (['queued','running'].includes(job.status)) return advise('POLL');
+            if (job.status==='cancelled') return advise('STOP_CANCELLED');
+            return stop('MANUAL_RECONCILE');
+        }
+        if (!Object.hasOwn(job,'result')) return advise('GET_RESULT');
+        const summary=reviewSummary(binding,job);
+        if (review===undefined) return advise('RECORD_RESULT');
+        if (!equal(summary,review)) return stop('CONFLICT');
+        return {...advise('VERIFIED'),reviewSha256:summary.reviewSha256,testsExecuted:false};
+    } catch { return stop('CONFLICT'); }
+}
+module.exports={reserve,fromFiles,recordFile,recover};
