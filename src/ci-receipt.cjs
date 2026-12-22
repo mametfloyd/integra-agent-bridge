@@ -13,7 +13,8 @@ const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 function fail(code) { throw Error('CI_RECEIPT_'+code); }
 
 const legacyInstructions = 'Static review only. CI reported a test failure. Review the supplied diff for a possible cause and propose a minimal fix and regression test as text. If evidence is insufficient, say so. Do not execute code or change files.';
-const instructions = 'Static review only. A test failure was reported for this revision, possibly in a historical replay. Review the supplied file including schema validation, propose a minimal fix and a regression test as text. State uncertainty. Do not execute code or change files.';
+const instructions = 'Static diff only. No tools, edits or execution. Return only one JSON object with string keys cause, fix, test, uncertainty. Focus on schema risks. Max 200 characters per value. No secrets.';
+const previousInstructions = 'Static review only. A test failure was reported for this revision, possibly in a historical replay. Review the supplied file including schema validation, propose a minimal fix and a regression test as text. State uncertainty. Do not execute code or change files.';
 function prepare(pin, obs, history, latest, source, now, requestId=crypto.randomUUID()) {
     const first = decideCI(pin,obs,history,now);
     const current = decideCI(pin,latest,history,now);
@@ -98,7 +99,8 @@ function ticketAt(dir,key) {
     const obs={...pin,headRepoId:repoId,event:'pull_request',state:'open',
         baseRef:'main',observedAt,status:'completed',conclusion:'failure',failureClass:'test'};
     const expected=prepare(pin,obs,[],obs,t.request.paths?.[0],observedAt,t.request.request_id);
-    if (t.request.instructions === legacyInstructions) expected.request.instructions=legacyInstructions;
+    if ([legacyInstructions,previousInstructions].includes(t.request.instructions))
+        expected.request.instructions=t.request.instructions;
     if (!equal(t,expected)) fail('TICKET');
     return t;
 }
@@ -239,4 +241,30 @@ async function collectFrom(dir,key,base,head,read,wait=require('node:timers/prom
         }
     } catch { return stop('CONFLICT'); }
 }
-module.exports={reserve,fromFiles,recordFile,recover,collect,collectFrom};
+// Explicit opt-in only. Never print model text during polling or recording.
+function brief(dir,key,base,head,file){
+    const stop=action=>({action,...safety,testsExecuted:false});
+    try {
+        const job=readSafeJson(file,'CI_MCP').value;
+        const state=inspectSnapshot(dir,key,base,head,()=>job);
+        if(state.action!=='VERIFIED') return stop('NOT_VERIFIED');
+        const bytes=Buffer.byteLength(job.result);
+        const metadata={...state,reviewBytes:bytes};
+        const fallback={...metadata,action:'MANUAL_REVIEW'};
+        if(bytes>4096) return fallback;
+        let fields;
+        try { fields=JSON.parse(job.result); } catch { return fallback; }
+        const keys=['cause','fix','test','uncertainty'];
+        if(!fields||typeof fields!=='object'||Array.isArray(fields)||
+            !equal(Object.keys(fields).sort(),keys)) return fallback;
+        const untrustedReview={};
+        for(const key of keys){
+            const value=fields[key];
+            if(typeof value!=='string'||!value.trim()||value.length>200||
+                /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value)) return fallback;
+            untrustedReview[key]=value;
+        }
+        return {...metadata,action:'BRIEF',untrustedReview};
+    } catch { return stop('NOT_VERIFIED'); }
+}
+module.exports={reserve,fromFiles,recordFile,recover,collect,collectFrom,brief};
