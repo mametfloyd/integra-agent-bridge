@@ -16,7 +16,36 @@ function stageAllow(stage){return files.flatMap(f=>['read_file','write_file'].ma
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const same=(a,b)=>process.platform==='win32'?path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase():path.resolve(a)===path.resolve(b);
 function plainDir(p){const s=fs.lstatSync(p);if(!s.isDirectory()||s.isSymbolicLink()||!same(fs.realpathSync.native(p),p))throw Error('UNSAFE_DIRECTORY');}
-function readFile(p,max=262144){const s=fs.lstatSync(p);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.size>max||!same(fs.realpathSync.native(p),p))throw Error('UNSAFE_FILE');return fs.readFileSync(p);}
+// Keep the inspected file pinned while reading. Never allocate from a later size.
+function readFile(p,max=262144){
+  const stat={bigint:true};
+  const unsafe=()=>{throw Error('UNSAFE_FILE');};
+  let fd;
+  try{
+    const before=fs.lstatSync(p,stat);
+    const check=s=>{
+      if(!s.isFile()||s.nlink!==1n||s.ino===0n||s.dev!==before.dev||
+          s.ino!==before.ino||s.size!==before.size||s.mtimeNs!==before.mtimeNs||
+          s.ctimeNs!==before.ctimeNs||!same(fs.realpathSync.native(p),p))unsafe();
+    };
+    check(before);
+    if(before.size>BigInt(max))unsafe();
+    fd=fs.openSync(p,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0));
+    check(fs.fstatSync(fd,stat));
+    const size=Number(before.size),data=Buffer.alloc(size+1);
+    let offset=0;
+    while(offset<data.length){
+      const n=fs.readSync(fd,data,offset,data.length-offset,null);
+      if(n===0)break;
+      offset+=n;
+    }
+    if(offset!==size)unsafe();
+    check(fs.fstatSync(fd,stat));
+    check(fs.lstatSync(p,stat));
+    return data.subarray(0,size);
+  }catch{unsafe();}
+  finally{if(fd!==undefined)fs.closeSync(fd);}
+}
 function writeJson(p,obj){fs.writeFileSync(p,JSON.stringify(obj,null,2)+'\n',{flag:'wx',mode:0o600});}
 function validateArtifacts(dir){
   plainDir(dir);

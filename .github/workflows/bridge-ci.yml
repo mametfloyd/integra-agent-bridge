@@ -47,4 +47,4 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Test recovery on Windows using synthetic jobs
-        run: node --test --test-reporter=tap tests/ci-receipt.test.cjs
+        run: node --test --test-reporter=tap tests/ci-receipt.test.cjs tests/artifact-read.test.cjs
