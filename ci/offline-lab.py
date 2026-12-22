@@ -16,8 +16,33 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ('implementation', 'artifact-copy', 'artifact-recovery', 'github-observation',
            'github-readonly', 'tasks', 'workspaces', 'projects')
-PAIR = {'index.html': b'<!doctype html><html><meta name="viewport"><link href="styles.css"><main><h1>Lab</h1></main></html>',
-        'styles.css': b'body{color:black}'}
+PAIR_PIN = '2fe0f4ad5efb0020ffdce89c23d4c35ae5a285b11cb41c4781d8d0a034146a15'
+PAIR_NAMES = ('index.html', 'styles.css')
+
+
+def decode_pair(raw, pin):
+    require(len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == pin, 'UNAPPROVED_PACKAGE')
+    package = json.loads(raw.decode('utf-8'))
+    require(package['schema'] == 1 and package['production'] == 'BLOCKED'
+            and all(package[k] is False for k in ('mergeAuthorized', 'dispatchAuthorized', 'retryAuthorized'))
+            and package['source']['testsExecuted'] is False
+            and package['source']['project'] == 'integra-agent-bridge'
+            and set(package['files']) == set(PAIR_NAMES), 'PACKAGE_SCOPE')
+    result = {}
+    for name in PAIR_NAMES:
+        record = package['files'][name]
+        data = record['text'].encode('utf-8')
+        require(0 < len(data) <= 16384 and len(data) == record['bytes']
+                and hashlib.sha256(data).hexdigest() == record['sha256'], 'PACKAGE_FILE')
+        result[name] = data
+    return result
+
+
+def approved_pair():
+    path = ROOT / 'ci' / 'review-pair.json'
+    require(path.is_file() and not path.is_symlink() and path.stat().st_nlink == 1, 'PACKAGE_PATH')
+    with path.open('rb') as stream:
+        return decode_pair(stream.read(131073), PAIR_PIN)
 
 
 def require(ok, code):
@@ -30,7 +55,7 @@ def docker(*args, stdin=None):
                           text=True, timeout=45, check=True).stdout.strip()
 
 
-def build(stream):
+def build(stream, pair):
     # Import an explicit allowlist. No base image pull, Dockerfile, host mount or checkout history.
     node = Path(shutil.which('node')).resolve()
     require(subprocess.check_output([node, '-v']).startswith(b'v24.'), 'NODE')
@@ -51,7 +76,7 @@ def build(stream):
             put('lab/' + rel, (ROOT / rel).read_bytes())
         put('lab/probe.cjs', (ROOT / 'ci/offline-probe.cjs').read_bytes())
         put('controller/synthetic', os.urandom(32), 0o600)
-        for name, data in PAIR.items():
+        for name, data in pair.items():
             put('fixture/' + name, data)
     stream.seek(0)
 
@@ -68,7 +93,7 @@ def policy(obj):
             and h['Memory'] == 256 * 1024**2, 'CONTAINER_POLICY')
 
 
-def exercise(image, listener):
+def exercise(image, listener, pair):
     port = listener.getsockname()[1]
     cid = docker('create', '--network=none', '--read-only', '--cap-drop=ALL',
                  '--security-opt=no-new-privileges', '--user=65532:65532',
@@ -90,7 +115,7 @@ def exercise(image, listener):
         require(data and len(data) < 1024, 'NO_EVIDENCE')
         msg = json.loads(data)
         require(msg['state'] == 'FIXED_PAIR_PASS' and msg['parent'] == 1 and msg['child'] > 1
-                and msg['digests'] == [hashlib.sha256(x).hexdigest() for x in PAIR.values()], 'PAIR')
+                and msg['digests'] == [hashlib.sha256(x).hexdigest() for x in pair.values()], 'PAIR')
         require(not select.select([listener], [], [], 0)[0], 'HOST_CONNECTION')
         rows = docker('top', cid, '-eo', 'pid,ppid').splitlines()[1:]
         pairs = [tuple(map(int, row.split())) for row in rows]
@@ -120,13 +145,15 @@ def run():
         listener.settimeout(3)
         with socket.create_connection(listener.getsockname(), 3):
             listener.accept()[0].close()
-        build(stream)
+        pair = approved_pair()
+        build(stream, pair)
         image = docker('import', '-', stdin=stream)
         require(re.fullmatch('sha256:[0-9a-f]{64}', image), 'IMAGE_ID')
         try:
-            exercise(image, listener)
+            exercise(image, listener, pair)
         finally:
             docker('image', 'rm', image)
+    print('AUDITED_PAIR_PASS', PAIR_PIN)
     print('OFFLINE_LAB_PASS synthetic_denial link_denial readonly_code network_none '
           'host_loopback_separate pair_hashes two_pids_exited cleanup_complete '
           'live_agent=false production=BLOCKED')

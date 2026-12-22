@@ -430,3 +430,33 @@ test('Markdown index shows only matching locations and severity, never the prose
         assert.deepEqual(r.untrustedIndex,line===heading?[{severity:'Medium',ranges:['10-12','21']}]:undefined);
     }
 });
+
+function pairFixture(t){
+    const {job,result}=linked(t);
+    const prepare=require('../src/ci-receipt.cjs').preparePair;
+    const text='Private preamble\n```html\n<h1>Lab</h1>\n```\n```css\nbody{color:navy}\n```';
+    return {job,result,text,run:(data=text,patch={})=>prepare(job,{...result,result:data,...patch})};
+}
+test('offline pair binds two data files without forwarding review prose',t=>{
+    const {run,text}=pairFixture(t);
+    const r=run(text.replaceAll('\n','\r\n'));
+    assert.equal(r.production,'BLOCKED');
+    assert.equal(r.dispatchAuthorized,false);
+    assert.equal(r.source.testsExecuted,false);
+    assert.equal(JSON.stringify(r).includes('preamble'),false);
+    assert.equal(r.files['index.html'].text,'<h1>Lab</h1>\n');
+    assert.equal(r.files['styles.css'].bytes,Buffer.byteLength('body{color:navy}\n'));
+});
+test('offline pair rejects changed job identity or tool activity',t=>{
+    const {run,job,result}=pairFixture(t);
+    for(const patch of [{id:job.requestId},{paths:[]},{head_sha:job.base_sha},
+        {packetSha256:'0'.repeat(64)},{status:'running'},{testsExecuted:true},
+        {executionSummary:{...result.executionSummary,toolStepEvents:1}}])
+        assert.throws(()=>run(undefined,patch),/CI_RECEIPT_/);
+});
+test('offline pair rejects missing, duplicate, extra, oversized or malformed blocks',t=>{
+    const {run,text}=pairFixture(t);
+    for(const input of [text.slice(0,-3),text+'\n'+text,text+'\n```js\nalert(1)\n```',
+        text.replace('Lab','x'.repeat(16385)),text.replace('Lab','\0'),text.replace('html','../html')])
+        assert.throws(()=>run(input),/CI_RECEIPT_PAIR/);
+});
