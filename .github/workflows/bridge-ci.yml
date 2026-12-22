@@ -3,15 +3,23 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bridge-ci.yml'
+      - 'ci/offline-*'
+      - 'ci/check-pair.py'
+      - 'ci/review-pair.json'
+      - 'src/*.cjs'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: bridge-ci-${{ github.event.pull_request.number || github.ref }}
+  group: bridge-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   regression:
-    if: github.repository_id == '1506872652' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    if: github.repository_id == '1506872652' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -51,7 +59,10 @@ jobs:
       - name: Diagnose a stopped lab process on Windows
         run: node --test --test-reporter=tap --test-name-pattern="abrupt process exit|diagnosis rechecks|existing manifest alone" tests/implementation.test.cjs
   offline-lab:
-    if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
+    if: >-
+      github.repository_id == '1506872652' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id) ||
+       ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

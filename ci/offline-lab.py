@@ -69,6 +69,11 @@ def build(stream, pair):
             item.size, item.mode = len(data), mode
             tar.addfile(item, io.BytesIO(data))
         put('node', node.read_bytes(), 0o555)
+        with tempfile.TemporaryDirectory() as build_dir:
+            guard = Path(build_dir) / 'guard'
+            subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-O2', '-static',
+                            str(ROOT / 'ci/offline-guard.c'), '-o', str(guard)], check=True, timeout=30)
+            put('guard', guard.read_bytes(), 0o555)
         for lib in libs:
             put(lib[1:], Path(lib).read_bytes(), 0o555)
         for name in SOURCES:
@@ -114,7 +119,7 @@ def exercise(image, listener, pair):
             time.sleep(.2)
         require(data and len(data) < 1024, 'NO_EVIDENCE')
         msg = json.loads(data)
-        require(msg['state'] == 'FIXED_PAIR_PASS' and msg['parent'] == 1 and msg['child'] > 1
+        require(msg['state'] == 'GUARDED_PAIR_PASS' and msg['loopback'] == 'EPERM' and msg['parent'] == 1 and msg['child'] > 1
                 and msg['digests'] == [hashlib.sha256(x).hexdigest() for x in pair.values()], 'PAIR')
         require(not select.select([listener], [], [], 0)[0], 'HOST_CONNECTION')
         rows = docker('top', cid, '-eo', 'pid,ppid').splitlines()[1:]
@@ -153,6 +158,7 @@ def run():
             exercise(image, listener, pair)
         finally:
             docker('image', 'rm', image)
+    print('VALIDATOR_GUARD_PASS internal_listener=reachable validator_connect=EPERM')
     print('AUDITED_PAIR_PASS', PAIR_PIN)
     print('OFFLINE_LAB_PASS synthetic_denial link_denial readonly_code network_none '
           'host_loopback_separate pair_hashes two_pids_exited cleanup_complete '
