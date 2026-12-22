@@ -46,3 +46,26 @@ policies. This result applies only to the fixed Linux probe. It does not attest 
 Windows AppContainer, model authentication, a hostile program, or production.
 No live runner is enabled. A failed probe requires investigation, never fallback
 to host execution.
+
+## RC17.5 reviewed Gemini HTML and CSS
+
+For a trusted static review acknowledgment and its complete response, run
+`node ci/prepare-pair.cjs ACK_JSON RESULT_JSON NEW_PRIVATE_CANDIDATE.json`.
+Use a private directory outside the checkout. Keep both inputs private. Do not
+commit raw responses. The CLI writes a new JSON file exclusively. It checks
+matching job identity, packet and source digests, strict review metadata and one
+fenced block of each type. It converts CRLF to LF and retains a trailing LF.
+No rendering or execution takes place. The CLI cannot authenticate local inputs.
+
+Review both strings and their origin before committing ci/review-pair.json and
+the corresponding PAIR_PIN in ci/offline-lab.py. Reject scripts, event handlers,
+unsafe CSS, hidden imports, secrets and external resources. Never derive the
+approved pin automatically in CI. Approval relies on review of the controller,
+pin and workflow together. An editor who can change both code and package can
+change this policy. The digest detects drift and is not a digital signature.
+
+The offline job checks the complete package and per-file digests. Only the two
+text payloads enter the fixture directory. The container never receives the
+review transcript, package metadata or connector credentials. The controller
+compares the worker's output hashes to the same in-memory bytes it packed.
+This is a static validation and copy test, not a browser, live-agent or deployment test.

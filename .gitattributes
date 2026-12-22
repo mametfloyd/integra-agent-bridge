@@ -1,2 +1,3 @@
 worker/*.sh text eol=lf
 worker/*.py text eol=lf
+ci/review-pair.json -text

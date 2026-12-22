@@ -285,4 +285,44 @@ function brief(dir,key,base,head,file){
         return {...metadata,action:'BRIEF',untrustedReview};
     } catch { return stop('NOT_VERIFIED'); }
 }
-module.exports={reserve,fromFiles,recordFile,recover,collect,collectFrom,brief};
+// Build data only. A trusted reviewer must inspect and separately pin the package.
+function preparePair(ack,job){
+    if(!ack||!job||!uuid(ack.id)||!uuid(ack.requestId)||
+        !['queued','running','succeeded'].includes(ack.status)||
+        ack.project!=='integra-agent-bridge'||ack.execution!=='antigravity-cli'||
+        ack.scope!=='provided_git_blobs_only'||ack.testsExecuted!==false||
+        !digest(ack.packetSha256)||!digest(ack.fingerprint)||
+        ![ack.base_sha,ack.head_sha].every(s=>typeof s==='string'&&/^[0-9a-f]{40}$/.test(s))||
+        !Array.isArray(ack.paths)||ack.paths.length!==1||!scope.has(ack.paths[0]))fail('PAIR_SOURCE');
+    const source={};
+    for(const k of ['id','requestId','project','base_sha','head_sha','paths','packetSha256',
+        'fingerprint','execution','scope','testsExecuted']){
+        if(!equal(ack[k],job[k]))fail('PAIR_BINDING');
+        source[k]=ack[k];
+    }
+    const {reviewSha256}=reviewSummary({},job);
+    const lines=job.result.replace(/\r\n/g,'\n').split('\n');
+    const files={};
+    let name=null,body=[];
+    for(const line of lines){
+        if(!/^\s*(?:```|~~~)/.test(line)){
+            if(name)body.push(line);
+            continue;
+        }
+        if(name&&line==='```'){
+            const text=body.join('\n')+'\n';
+            if(!text.trim()||Buffer.byteLength(text)>16384||/[\0\r\p{Cf}\p{Cs}]/u.test(text))
+                fail('PAIR_TEXT');
+            files[name]={text,bytes:Buffer.byteLength(text),sha256:hash(text)};
+            name=null;
+            body=[];
+        }else{
+            if(name||!['```html','```css'].includes(line))fail('PAIR_FENCE');
+            name=line==='```html'?'index.html':'styles.css';
+            if(Object.hasOwn(files,name))fail('PAIR_DUPLICATE');
+        }
+    }
+    if(name||Object.keys(files).length!==2)fail('PAIR_INCOMPLETE');
+    return {schema:1,source,reviewSha256,files,...safety};
+}
+module.exports={preparePair,reserve,fromFiles,recordFile,recover,collect,collectFrom,brief};
