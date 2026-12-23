@@ -16,6 +16,7 @@ const MILESTONE = 'RC22';
 const PROVIDER_MODES = Object.freeze({
     DISABLED: 'DISABLED',
     SYNTHETIC: 'SYNTHETIC',
+    PROPOSAL_STAGING: 'PROPOSAL_STAGING',
     LIVE: 'LIVE'
 });
 
@@ -49,7 +50,11 @@ function resolveProviderMode(requestedMode) {
     if (mode === PROVIDER_MODES.LIVE) {
         fail('LIVE_MODE_UNAVAILABLE');
     }
-    if (mode !== PROVIDER_MODES.DISABLED && mode !== PROVIDER_MODES.SYNTHETIC) {
+    if (
+        mode !== PROVIDER_MODES.DISABLED &&
+        mode !== PROVIDER_MODES.SYNTHETIC &&
+        mode !== PROVIDER_MODES.PROPOSAL_STAGING
+    ) {
         fail('INVALID_PROVIDER_MODE');
     }
     return mode;
@@ -248,22 +253,33 @@ function createAntigravityProviderAdapter(deps = null) {
             return createDisabledProvider();
         }
     }
-    // In RC22, even an injected adapter cannot activate LIVE mode.
+    // In RC23, LIVE mode remains permanently blocked.
     const mode = resolveProviderMode(deps.mode || PROVIDER_MODES.DISABLED);
-    if (mode !== PROVIDER_MODES.SYNTHETIC) {
+    if (mode !== PROVIDER_MODES.SYNTHETIC && mode !== PROVIDER_MODES.PROPOSAL_STAGING) {
         return createDisabledProvider();
     }
     return Object.freeze({
-        mode: PROVIDER_MODES.SYNTHETIC,
+        mode,
         capabilities: () => {
             const caps = deps.capabilities();
+            const isSynthetic = mode === PROVIDER_MODES.SYNTHETIC;
             return {
-                mode: PROVIDER_MODES.SYNTHETIC,
+                mode,
                 available: caps && caps.available === true,
-                syntheticOnly: true,
+                syntheticOnly: isSynthetic || (caps && caps.syntheticOnly === true) || false,
                 supportsCoding: caps && caps.supportsCoding === true,
                 tokenUsageSupported: false,
-                reason: caps && caps.available === true ? 'OK' : 'CAPABILITY_UNAVAILABLE'
+                cliVersion: caps && typeof caps.cliVersion === 'string' ? caps.cliVersion : 'UNKNOWN',
+                cliCapabilitiesVerified: caps ? caps.cliCapabilitiesVerified === true : false,
+                providerAvailable: caps && caps.available === true,
+                proposalOnly: caps ? caps.proposalOnly !== false : true,
+                preventiveToolRestrictionsVerified: caps ? caps.preventiveToolRestrictionsVerified === true : false,
+                realInvocationEnabled: false,
+                quotaMode: caps && typeof caps.quotaMode === 'string' ? caps.quotaMode : (isSynthetic ? 'SYNTHETIC' : 'ANTIGRAVITY_SUBSCRIPTION'),
+                codingMode: mode,
+                production: POLICY_INVARIANTS.production,
+                dispatchAuthorized: POLICY_INVARIANTS.dispatchAuthorized,
+                reason: caps && caps.available === true ? 'OK' : (caps && caps.reason ? caps.reason : 'CAPABILITY_UNAVAILABLE')
             };
         },
         submit: (payload, signal) => deps.submit(payload, signal),

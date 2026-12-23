@@ -122,6 +122,10 @@ jobs:
         run: node --test --test-reporter=tap tests/mcp-coding-proxy.test.cjs
       - name: Run RC22 isolated synthetic stdio proxy demo
         run: node ci/Integra-RC22-Proxy.cjs --demo
+      - name: Test RC23 Antigravity CLI provider adapter
+        run: node --test --test-reporter=tap tests/antigravity-provider.test.cjs
+      - name: Run RC23 isolated simulated provider stdio demo
+        run: node ci/Integra-RC23-Provider.cjs --demo
   production-readiness:
     needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
