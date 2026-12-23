@@ -1,5 +1,5 @@
 'use strict';
-// A single operator-armed pilot. Never accept a prompt or executable from MCP.
+// RC29 fixed pilot and shared restricted CLI transport for RC30.
 const fs=require('node:fs');
 const path=require('node:path');
 const {execFile}=require('node:child_process');
@@ -36,7 +36,7 @@ function checkHelp(version,help){
     if(!/\b1\.6\.3(?![.\w-])/.test(version.trim())||version.length>256)fail('CLI_VERSION_MISMATCH');
     for(const flag of flags)if(!new RegExp('(?:^|[\\s,])'+flag+'(?:[\\s,=]|$)').test(help))fail('CLI_FLAGS_MISSING');
 }
-function parse(raw){
+function parseStream(raw){
     if(typeof raw!=='string'||Buffer.byteLength(raw)>524288)fail('OUTPUT_LIMIT');
     let events;
     try{events=raw.trim().split(/\r?\n/).map(line=>JSON.parse(line));}catch{fail('INVALID_STREAM');}
@@ -53,17 +53,22 @@ function parse(raw){
     if(last?.event!=='result'||result?.conversation_id!==cid||result.status!=='SUCCESS'||
        result.num_turns!==1||typeof result.response!=='string')fail('INVALID_RESULT');
     const code=result.response.trim().replace(/\r\n/g,'\n')+'\n';
+    return code;
+}
+function parse(raw){
+    const code=parseStream(raw);
     if(Buffer.byteLength(code)>4096||!/^(['"])use strict\1;/.test(code)||
         !/module\.exports\s*=/.test(code)||!code.includes('isRelayTerminal')||
         /[\x00-\x08\x0b-\x1f`]|\b(?:eval|require|process|globalThis|import|Function)\b/.test(code)||
         !screenContentForSecrets(code,OUTPUT).clean)fail('PROPOSAL_REJECTED');
     return code;
 }
-async function run(exe,args,cwd,timeout,signal){
+async function run(exe,args,cwd,timeout,signal,stdin){
     try{
         const child=promisify(execFile)(exe,args,{cwd,env:envFor(process.env),shell:false,windowsHide:true,
             timeout,signal,maxBuffer:524288,encoding:'utf8'});
-        child.child.stdin.end();
+        child.child.stdin.on('error',()=>{});
+        child.child.stdin.end(stdin);
         return await child;
     }catch(e){
         if(signal?.aborted)fail('DISPATCH_CANCELLED');
@@ -73,7 +78,7 @@ async function run(exe,args,cwd,timeout,signal){
         fail('CLI_FAILED');
     }
 }
-async function preflight(){
+async function prepareCli(stream){
     if(process.platform!=='win32'||!process.env.LOCALAPPDATA)fail('WINDOWS_REQUIRED');
     const local=assertSafeRootDir(process.env.LOCALAPPDATA);
     const bin=assertSafeDescendant(local,'agy/bin','directory');
@@ -88,16 +93,22 @@ async function preflight(){
     }
     const digest=await fingerprint();
     const info=async arg=>{const x=await run(exe,[arg],path.dirname(exe),15000);return x.stdout+'\n'+x.stderr;};
-    checkHelp(await info('--version'),await info('--help'));
-    return async (cwd,signal)=>{
+    const version=await info('--version'),help=await info('--help');
+    checkHelp(version,help);
+    if(stream && !help.includes('--input-format'))fail('CLI_FLAGS_MISSING');
+    return async (cwd,signal,content)=>{
         if(await fingerprint()!==digest)fail('CLI_CHANGED');
         const args=['--mode','plan','--no-server','--disable-slash-commands','--settings',JSON.stringify(settings),
             '--print-timeout','150s','--output-format','stream-json','--print',prompt];
-        const result=await run(exe,args,cwd,165000,signal);
+        if(stream)args.splice(-2,2,'--input-format','stream-json');
+        const stdin=stream?JSON.stringify({event:'user',message:{content}})+'\n':undefined;
+        const result=await run(exe,args,cwd,165000,signal,stdin);
         if(/invalid settings|unknown (?:setting|flag)|always-proceed/i.test(result.stderr))fail('SETTINGS_UNVERIFIED');
         return result.stdout;
     };
 }
+const preflight=()=>prepareCli(false);
+const streamPreflight=()=>prepareCli(true);
 async function dispatch(root,invoke,pause=sleep){
     const {value:cfg}=readJson(root,'job.json',65536);
     const {requestId,worktree}=cfg;
@@ -142,4 +153,4 @@ async function dispatch(root,invoke,pause=sleep){
     const receipt=call('finish_supervised_task');
     return {receipt,localCliAttempts:1,generatedCodeExecuted:false};
 }
-module.exports={template,envFor,checkHelp,parse,preflight,dispatch};
+module.exports={streamPreflight,parseStream,template,envFor,checkHelp,parse,preflight,dispatch};

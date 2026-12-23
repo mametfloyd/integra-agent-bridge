@@ -20,7 +20,8 @@ function gateway(router, up, down) {
         const reply = (obj,isError)=>down({jsonrpc:'2.0',id:m.id,
             result:{content:[{type:'text',text:JSON.stringify(obj)}],isError}});
         try {
-            if (!ready || m.jsonrpc !== '2.0' ||
+            if (!ready) return reply({error:'REFRESH_TOOLS_REQUIRED'},true);
+            if (m.jsonrpc !== '2.0' ||
                 !(typeof m.id === 'string' || Number.isSafeInteger(m.id))) throw Error();
             return reply(router.callTool(m.params.name,m.params.arguments),false);
         } catch (e) {
@@ -45,8 +46,7 @@ function gateway(router, up, down) {
 }
 
 // Local launcher supplies the verified original entry and unchanged arguments.
-function serve(entry,args,root) {
-    const router = createRelay('controller',root,'job.json');
+function serve(entry,args,root,router=createRelay('controller',root,'job.json')) {
     const child = spawn(process.execPath,[entry,...args],{stdio:['pipe','pipe','inherit'],windowsHide:true});
     const send = stream=>m=>stream.write(JSON.stringify(m)+'\n');
     const bridge = gateway(router,send(child.stdin),send(process.stdout));
@@ -54,6 +54,7 @@ function serve(entry,args,root) {
     function stop() {
         if (closing) return;
         closing=true;
+        router.close?.();
         child.stdin.end();
         setTimeout(()=>child.kill(),4000).unref();
     }
