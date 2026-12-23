@@ -114,6 +114,10 @@ jobs:
       - name: Run RC20 non-destructive Windows diagnostic
         if: runner.os == 'Windows'
         run: node ci/Integra-RC20-Isolation.cjs --diagnose-windows
+      - name: Test RC21 multi-file coding delegation
+        run: node --test --test-reporter=tap tests/multifile-delegation.test.cjs
+      - name: Run RC21 isolated synthetic delegation demo
+        run: node ci/Integra-RC21-Delegation.cjs --demo
   production-readiness:
     needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
