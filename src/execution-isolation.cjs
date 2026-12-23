@@ -728,12 +728,16 @@ function verifyIsolationEvidence(evidence, options = {}) {
 function loadEvidenceFile(evidencePath, options = {}) {
     if (typeof evidencePath !== 'string' || !evidencePath) fail('MISSING_EVIDENCE');
     const resolved = path.resolve(evidencePath);
-    assertSafeRootDir(path.dirname(resolved));
     let stat;
     try {
         stat = fs.lstatSync(resolved);
     } catch (err) {
         if (err && err.code === 'ENOENT') fail('MISSING_EVIDENCE');
+        fail('UNSAFE_PATH');
+    }
+    try {
+        assertSafeRootDir(path.dirname(resolved));
+    } catch {
         fail('UNSAFE_PATH');
     }
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 ||
