@@ -1,0 +1,30 @@
+{
+  "product": "Antigravity Review",
+  "version": "1.0.0",
+  "channel": "internal-windows",
+  "build": "RC32",
+  "codeCommit": "d6a0746eaa650098772c7f4e9cc9ef8d43c21801",
+  "sourceZipSha256": "2a46ef2e0869b25e75bcef3b48fd6a55f9c61a1dde0c6143a3d8ef9a771826ac",
+  "sha256": {
+    "1-Pasang-RC32.cmd": "a0f4da5c2f6142a8f574791494965a36c0dc148d17278fd7227aef79a41b35a5",
+    "2-Kembali-RC30.cmd": "4dc8d4b1ae36a1de26b74b7e957fda011aa037d29bdaa20ff246f33777ed9cb0",
+    "3-Jalankan-Tunnel.cmd": "5c0cc8e301bf43a34b6a5fda522f927f7ec4028f5204a53ff4abc8f6e2043016",
+    "BACA-DULU.txt": "ef2e9208fef366e2f47fe6fb95ce8ee3fbb039cb73a509f12ea145d815b653ca",
+    "GUIDE.md": "a0c3184b7ddd1a5235cc95ff2527dbf0f57379525e199cf2be1b5ad73332fa1f",
+    "RC32.cjs": "328b5c3fd51ac4aeb3e9ef06f47dde19f98e8b7c59859de097b036b677726818",
+    "runtime/bridge.cjs": "ee63ebea5a34da3f7167f5a256f9feb1b02fdb1e5be516c0bcfb6d16bc724ded",
+    "runtime/ci/Integra-RC25-Operator.cjs": "3c6a968f5e866fb85bf681532ca2bfc5cb2ce6b49d9384fe3248aae144ecf936",
+    "runtime/ci/Integra-RC26-Auto.cjs": "b71da44b20df1dfd1fc47cf58b843782cde417d703fd72a13d8dbf0976e7efdc",
+    "runtime/ci/Integra-RC27-Relay.cjs": "ae9840eed365ea6132f7a58c2f4d36310e453e4a5f46da7ed4a91aafb5cb457c",
+    "runtime/ci/Integra-RC28-Gateway.cjs": "de4ec12f936464b48e8b60ef4e52a8787560d281d0ad7a9611ad01e7aa39780d",
+    "runtime/ci/Integra-RC29-Dispatch.cjs": "53642b0751a4db1e35c6859e657ec741e65e3229893cb52da11e377d1ed8da0d",
+    "runtime/ci/Integra-RC30-Queue.cjs": "8c1e5075b735f7be2aa3708d853bb26f3489bce3c91d3207929cf827fec80249",
+    "runtime/ci/Integra-RC31-Projects.cjs": "f11dea60907ad785478987b76231226cb258df106b9ad6f1a7910cb920d46ee0",
+    "runtime/src/mcp-coding-proxy.cjs": "85a649f88a0177e0338bdb4c65d01b33b4d32fd21b863dba9c21ca948d25e593",
+    "runtime/src/multifile-artifacts.cjs": "778016e6b0eea66aa2cd21f533f45334de2fbc22d7156827f6f5e735d90586d1",
+    "runtime/src/multifile-delegation.cjs": "07999286674c9d187a3ce0e09aca4d94c4adcbccc39c4dc68bb9cf49040efbb8",
+    "runtime/src/service-recovery.cjs": "b98ecb7435237ca763f980435c99d40c98f209906811b24526f206a20ebf2d5d",
+    "runtime/src/supervised-handoff.cjs": "8d181340fb5011359bb3d4bcec3dc0a92b17053fe2da99793d78edc8b7cd86b6"
+  },
+  "releaseZipSha256": "86351db441be2b93f26ced57031e024f6f8f46be537c3459c19271adb7b42212"
+}
