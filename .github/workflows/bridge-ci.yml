@@ -134,6 +134,8 @@ jobs:
         run: node ci/Integra-RC24-Readiness.cjs --diagnose-readiness
       - name: Test RC25 supervised task handoff and collection
         run: node --test --test-reporter=tap tests/supervised-handoff.test.cjs
+      - name: Test RC25 supervised receipt summary
+        run: node --test --test-reporter=tap tests/handoff-summary.test.cjs
   production-readiness:
     needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
