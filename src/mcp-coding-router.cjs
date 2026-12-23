@@ -229,11 +229,15 @@ function writeJsonExclusive(filePath, value) {
 
 function createCodingRouter(options = {}) {
     const mode = resolveProviderMode(options.mode || PROVIDER_MODES.DISABLED);
-    const provider = mode === PROVIDER_MODES.SYNTHETIC && options.provider
+    const isActiveMode = mode === PROVIDER_MODES.SYNTHETIC || mode === PROVIDER_MODES.PROPOSAL_STAGING;
+    const provider = isActiveMode && options.provider
         ? options.provider
         : createDisabledProvider();
 
-    if (mode === PROVIDER_MODES.SYNTHETIC && provider.mode !== PROVIDER_MODES.SYNTHETIC) {
+    if (mode === PROVIDER_MODES.PROPOSAL_STAGING && !require('./antigravity-provider.cjs').isFixedSimulator(provider)) {
+        fail('INVALID_PROVIDER_MODE_BINDING');
+    }
+    if (isActiveMode && provider.mode !== mode) {
         fail('INVALID_PROVIDER_MODE_BINDING');
     }
 
@@ -263,7 +267,7 @@ function createCodingRouter(options = {}) {
 
     function offersCoding() {
         const caps = provider.capabilities();
-        return mode === PROVIDER_MODES.SYNTHETIC && caps?.available === true &&
+        return isActiveMode && caps?.available === true &&
             caps.supportsCoding === true && !!ledger && authorizedProjects.some(project => {
                 const commits = approvedBaseCommits?.[project];
                 return (Array.isArray(commits) ? commits : [commits]).some(commit => {
@@ -275,7 +279,7 @@ function createCodingRouter(options = {}) {
     }
 
     function ensureCodingAvailable() {
-        if (mode !== PROVIDER_MODES.SYNTHETIC) {
+        if (!isActiveMode) {
             fail('CAPABILITY_UNAVAILABLE');
         }
         const caps = provider.capabilities();
@@ -900,6 +904,8 @@ function createCodingRouter(options = {}) {
             }
             const includeCoding = offersCoding();
             const mergedTools = buildToolDescriptors(upstreamTools, includeCoding).map(t => t.name);
+            const pCaps = provider.capabilities() || {};
+            const isSynthetic = mode === PROVIDER_MODES.SYNTHETIC || pCaps.syntheticOnly === true;
             return {
                 ...result,
                 tools: mergedTools,
@@ -907,7 +913,16 @@ function createCodingRouter(options = {}) {
                 codingAvailable: includeCoding,
                 ...(includeCoding && Number.isSafeInteger(provider.invocationCount)
                     ? { syntheticProviderCalls: provider.invocationCount } : {}),
-                syntheticOnly: mode === PROVIDER_MODES.SYNTHETIC,
+                syntheticOnly: isSynthetic,
+                cliVersion: typeof pCaps.cliVersion === 'string' ? pCaps.cliVersion : 'UNKNOWN',
+                cliCapabilitiesVerified: pCaps.cliCapabilitiesVerified === true,
+                providerAvailable: pCaps.providerAvailable === true || pCaps.available === true,
+                proposalOnly: pCaps.proposalOnly !== false,
+                preventiveToolRestrictionsVerified: pCaps.preventiveToolRestrictionsVerified === true,
+                realInvocationEnabled: pCaps.realInvocationEnabled === true,
+                quotaMode: typeof pCaps.quotaMode === 'string' ? pCaps.quotaMode : (isSynthetic ? 'SYNTHETIC' : 'DISABLED'),
+                production: POLICY_INVARIANTS.production,
+                dispatchAuthorized: POLICY_INVARIANTS.dispatchAuthorized,
                 tokenUsageSupported: false,
                 liveAgent: false,
                 policyInvariants: { ...POLICY_INVARIANTS }
@@ -922,13 +937,24 @@ function createCodingRouter(options = {}) {
         listTools,
         callTool,
         getCapabilities() {
-            const pCaps = provider.capabilities();
+            const pCaps = provider.capabilities() || {};
+            const isSynthetic = mode === PROVIDER_MODES.SYNTHETIC || pCaps.syntheticOnly === true;
             return {
                 mode,
                 available: offersCoding(),
-                syntheticOnly: mode === PROVIDER_MODES.SYNTHETIC,
-                supportsCoding: mode === PROVIDER_MODES.SYNTHETIC && pCaps.supportsCoding === true,
+                syntheticOnly: isSynthetic,
+                supportsCoding: isActiveMode && pCaps.supportsCoding === true,
                 tokenUsageSupported: false,
+                cliVersion: typeof pCaps.cliVersion === 'string' ? pCaps.cliVersion : 'UNKNOWN',
+                cliCapabilitiesVerified: pCaps.cliCapabilitiesVerified === true,
+                providerAvailable: pCaps.providerAvailable === true || pCaps.available === true,
+                proposalOnly: pCaps.proposalOnly !== false,
+                preventiveToolRestrictionsVerified: pCaps.preventiveToolRestrictionsVerified === true,
+                realInvocationEnabled: pCaps.realInvocationEnabled === true,
+                quotaMode: typeof pCaps.quotaMode === 'string' ? pCaps.quotaMode : (isSynthetic ? 'SYNTHETIC' : 'DISABLED'),
+                codingMode: mode,
+                production: POLICY_INVARIANTS.production,
+                dispatchAuthorized: POLICY_INVARIANTS.dispatchAuthorized,
                 proposedTools: [...PROPOSED_MCP_TOOLS],
                 existingProxyTools: [...EXISTING_PROXY_TOOLS],
                 policyInvariants: { ...POLICY_INVARIANTS }
