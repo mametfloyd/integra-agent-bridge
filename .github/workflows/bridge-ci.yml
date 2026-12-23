@@ -103,6 +103,10 @@ jobs:
       - name: Check target identification on a temporary process pair
         if: runner.os == 'Windows'
         run: node ci/test-target.cjs
+      - name: Test RC19 complete service backup and rollback
+        run: node --test --test-reporter=tap tests/service-recovery.test.cjs
+      - name: Run RC19 isolated service recovery rehearsal
+        run: node ci/Integra-RC19-Recovery.cjs --rehearsal
   production-readiness:
     needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
