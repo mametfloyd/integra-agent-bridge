@@ -7,8 +7,21 @@ function gateway(router, up, down) {
     const local = router.listTools();
     const names = new Set(local.map(t=>t.name));
     const lists = new Set();
-    let ready = false;
+    let ready = false, started = false, probe = null;
+    function discover(){
+        if(probe || lists.size>=32)return;
+        probe='rc32-'+require('node:crypto').randomUUID();
+        lists.add(probe);
+        up({jsonrpc:'2.0',method:'tools/list',id:probe,params:{}});
+    }
     function incoming(m) {
+        // A reconnected client may retain its catalog and omit tools/list.
+        if(m.method==='notifications/initialized' && m.id===undefined && m.jsonrpc==='2.0' && !started){
+            started=true;
+            up(m);
+            if(!ready && !lists.size)discover();
+            return;
+        }
         if (m.method === 'tools/list' && m.id != null) {
             if (lists.size >= 32 || lists.has(m.id)) {
                 return down({jsonrpc:'2.0',id:m.id,error:{code:-32600,message:'Invalid pending list'}});
@@ -35,6 +48,10 @@ function gateway(router, up, down) {
             ready = !m.error && Array.isArray(tools) && !m.result.nextCursor &&
                 tools.some(t=>t?.name==='bridge_health') && tools.some(t=>t?.name==='get_task_result') &&
                 tools.every(t=>typeof t?.name==='string' && !names.has(t.name));
+            if(m.id===probe){
+                probe=null;
+                return;
+            }
             if (ready) m.result.tools = tools.concat(local);
             else if (Array.isArray(tools) && tools.some(t=>names.has(t?.name))) {
                 return down({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:'Tool collision'}});
