@@ -126,6 +126,12 @@ jobs:
         run: node --test --test-reporter=tap tests/antigravity-provider.test.cjs
       - name: Run RC23 isolated simulated provider stdio demo
         run: node ci/Integra-RC23-Provider.cjs --demo
+      - name: Test RC24 Antigravity provider readiness verification
+        run: node --test --test-reporter=tap tests/antigravity-readiness.test.cjs
+      - name: Run RC24 synthetic provider readiness rehearsal
+        run: node ci/Integra-RC24-Readiness.cjs --rehearsal
+      - name: Run RC24 non-destructive readiness diagnostic
+        run: node ci/Integra-RC24-Readiness.cjs --diagnose-readiness
   production-readiness:
     needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
