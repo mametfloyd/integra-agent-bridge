@@ -11,7 +11,7 @@ const { sha256 } = require('../src/service-recovery.cjs');
 
 const project = 'integra-agent-bridge';
 function fixture(t) {
-    const top = fs.mkdtempSync(path.join(os.tmpdir(),'rc25-'));
+    const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'rc25-')));
     const root = path.join(top,'state'), worktree = path.join(top,'worktree');
     for (const d of [root,worktree,path.join(worktree,'src')]) fs.mkdirSync(d);
     t.after(()=>fs.rmSync(top,{recursive:true,force:true}));
