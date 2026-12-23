@@ -60,16 +60,16 @@ const codes=['INVALID_INPUT','PATH_NOT_ALLOWED','SECRET_DETECTED','TASK_BUSY','D
     'INVALID_RESULT','PERMISSION_MODE_UNVERIFIED','SETTINGS_UNVERIFIED','PROPOSAL_REJECTED','RECONCILE_REQUIRED','NOT_SUBMITTED',
     'LOCAL_REVIEW_REQUIRED','OUTPUT_LIMIT','CLI_CHANGED','INVALID_REQUEST_ID','CLI_WORKSPACE_CHANGED','UNSAFE_PATH'];
 const safe=e=>codes.includes(e?.code)?e.code:'REVIEW_REQUIRED';
-function createQueue(state,output,invoke){
+function createQueue(state,output,invoke,options={}){
     const root=assertSafeRootDir(state),out=checkTree(root,output);
-    const h=createHandoff(root,{authorizedProjects:projects,forbiddenRoots:[out]});
-    const active=new Map();
+    const h=createHandoff(root,{authorizedProjects:options.project?[options.project]:projects,forbiddenRoots:[out]});
+    const active=options.active||new Map();
     const tasks=path.join(root,'tasks');
     function reserve(id){
         const day=new Date().toISOString().slice(0,10);
         for(let i=0;i<6;i++){
             try{
-                fs.writeFileSync(path.join(root,'slot-'+day+'-'+i),id,{flag:'wx',mode:0o600});return;
+                fs.writeFileSync(path.join(options.quotaRoot||root,'slot-'+day+'-'+i),id,{flag:'wx',mode:0o600});return;
             }catch(e){if(e.code!=='EEXIST')throw e;}
         }
         fail('DAILY_LIMIT');
@@ -77,7 +77,7 @@ function createQueue(state,output,invoke){
     function view(id){
         const r=h.collect(id);
         if(r.status==='AUDIT_REQUIRED')return getDraft(root,r);
-        if(r.status==='AWAITING_RESULT'&&!active.has(id)){
+        if(r.status==='AWAITING_RESULT'&&!active.has((options.project?root:'legacy')+'#'+id)){
             const f='failure-'+id+'.json';
             return {...r,status:'RECONCILE_REQUIRED',reason:fs.existsSync(path.join(root,f))?
                 safe(readJson(root,f,512).value):'INTERRUPTED_NO_RETRY'};
@@ -93,7 +93,8 @@ function createQueue(state,output,invoke){
         const cwd=fs.mkdtempSync(path.join(root,'empty-'));
         let body;
         try{
-            body=checkOutput(await invoke(cwd,signal,contentFor(a)),a.outputPath);
+            const raw=await invoke(cwd,signal,(options.prompt||contentFor)(a));
+            body=options.decode?options.decode(raw,a):[{path:a.outputPath,content:checkOutput(raw,a.outputPath)}];
         }finally{
             try{fs.rmdirSync(cwd);}catch{fail('CLI_WORKSPACE_CHANGED');}
         }
@@ -101,23 +102,26 @@ function createQueue(state,output,invoke){
         const tree=path.join(out,id);
         fs.mkdirSync(tree,{mode:0o700});
         assertSafeDescendant(out,id,'directory');
-        const dest=path.join(tree,...a.outputPath.split('/'));
+        for(const file of body){
+        const dest=path.join(tree,...file.path.split('/'));
         fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});
         assertSafeRootDir(path.dirname(dest));
-        fs.writeFileSync(dest,body,{flag:'wx',mode:0o600});
+        fs.writeFileSync(dest,file.content,{flag:'wx',mode:0o600});
+        }
         check();
         h.stageResult(id,tree);
         h.collect(id);
     }
-    function handle(name,a){
-        validate(name,a);
+    function handle(name,a,template){
+        if(!options.project)validate(name,a);
+        const key=(options.project?root:'legacy')+'#'+a.requestId;
         const id=a.requestId;
         const exists=fs.existsSync(path.join(tasks,id));
         if(!exists&&name!==submit)fail('NOT_SUBMITTED');
         if(name===get)return view(id);
         if(name===cancel){
             const result=h.cancel(id);
-            active.get(id)?.abort();
+            active.get(key)?.abort();
             return result;
         }
         if(!exists&&active.size)fail('TASK_BUSY');
@@ -127,19 +131,23 @@ function createQueue(state,output,invoke){
             const folder=assertSafeDescendant(tasks,id,'directory');
             start=Date.parse(readJson(folder,'packet.json').value.spec.deadline)-900000;
         }
-        const input=createInput({project:a.project,baseCommit:a.baseCommit,sources:{[a.sourcePath]:a.sourceText},
+        const input=createInput(template||{project:a.project,baseCommit:a.baseCommit,sources:{[a.sourcePath]:a.sourceText},
             approvedOutputPaths:[a.outputPath],objective:a.objective,acceptanceCriteria:['Only the requested file. Review required.']},start,id);
         const r=h.prepare(input);
         if(r.reused)return {...view(id),reused:true};
         try{reserve(id);}catch(e){h.cancel(id);throw e;}
         const controller=new AbortController();
-        active.set(id,controller);
+        active.set(key,controller);
         execute({...a},controller.signal).catch(e=>{
             try{fs.writeFileSync(path.join(root,'failure-'+id+'.json'),JSON.stringify({code:safe(e)}),{flag:'wx',mode:0o600});}
             catch{/* An unreadable reservation remains closed to retries. */}
-        }).finally(()=>active.delete(id));
+        }).finally(()=>active.delete(key));
         return r;
     }
+    function checked(name,args,template){
+        try{return handle(name,args,template);}catch(e){return {status:'BLOCKED',error:safe(e)};}
+    }
+    if(options.project)return {scoped:(action,a,template)=>checked({submit,get,cancel}[action],a,template)};
     return {listTools:()=>tools,callTool(name,args){
         try{return handle(name,args);}catch(e){return {status:'BLOCKED',error:safe(e)};}
     },close(){for(const c of active.values())c.abort();}};
