@@ -215,7 +215,21 @@ function createSyntheticServiceFixture(dir, options = {}) {
     };
 }
 
-async function runRehearsal() {
+const {
+    verifyIsolationEvidence,
+    ISOLATION_POLICY_INVARIANTS
+} = require('../src/execution-isolation.cjs');
+
+async function runRehearsal(options = {}) {
+    const {
+        isolationEvidence = null,
+        isolationVerifyOptions = {},
+        requireIsolation = false
+    } = options || {};
+    let isolationResult = null;
+    if (requireIsolation || isolationEvidence !== null) {
+        isolationResult = verifyIsolationEvidence(isolationEvidence, isolationVerifyOptions);
+    }
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'integra-rc19-rehearsal-')));
     const prevCanary = process.env.INTEGRA_CANARY;
     try {
@@ -272,7 +286,7 @@ async function runRehearsal() {
             throw Error('REHEARSAL_ROLLBACK_FAILED');
         }
 
-        return {
+        const result = {
             milestone: MILESTONE,
             status: 'RC19_REHEARSAL_PASS',
             backupVerified: true,
@@ -283,6 +297,14 @@ async function runRehearsal() {
             cleanup: 'REMOVED',
             ...POLICY_INVARIANTS
         };
+        if (isolationResult !== null) {
+            result.isolationVerified = false;
+            result.syntheticPolicyChecked = true;
+            result.isolationEvidenceId = isolationResult.evidenceId;
+            result.isolationNetworkVerdict = isolationResult.networkVerdict;
+            result.liveAgent = ISOLATION_POLICY_INVARIANTS.liveAgent;
+        }
+        return result;
     } finally {
         if (prevCanary === undefined) delete process.env.INTEGRA_CANARY;
         else process.env.INTEGRA_CANARY = prevCanary;
@@ -295,6 +317,10 @@ async function main() {
     if (args.length === 1 && args[0] === '--rehearsal') {
         const result = await runRehearsal();
         console.log(JSON.stringify(result));
+        return;
+    }
+    if (args.length === 1 && args[0] === '--rehearsal-require-isolation') {
+        await runRehearsal({ requireIsolation: true });
         return;
     }
     if (args.length === 2 && args[0] === 'verify-backup') {

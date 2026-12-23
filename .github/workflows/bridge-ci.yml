@@ -107,6 +107,13 @@ jobs:
         run: node --test --test-reporter=tap tests/service-recovery.test.cjs
       - name: Run RC19 isolated service recovery rehearsal
         run: node ci/Integra-RC19-Recovery.cjs --rehearsal
+      - name: Test RC20 execution isolation verification
+        run: node --test --test-reporter=tap tests/execution-isolation.test.cjs
+      - name: Run RC20 isolated synthetic recovery rehearsal
+        run: node ci/Integra-RC20-Isolation.cjs --rehearsal
+      - name: Run RC20 non-destructive Windows diagnostic
+        if: runner.os == 'Windows'
+        run: node ci/Integra-RC20-Isolation.cjs --diagnose-windows
   production-readiness:
     needs: [regression, windows-receipts, offline-lab, stage-recovery]
     if: github.repository_id == '1506872652' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.repository.id
